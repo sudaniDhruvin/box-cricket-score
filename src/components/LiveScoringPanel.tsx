@@ -5,7 +5,6 @@ import {
   Easing,
   Image,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,15 +13,13 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
-import { useInterstitialAd } from 'react-native-google-mobile-ads';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PNGs } from '../assets/images/pngs';
-import { INTERSTITIAL_AD_UNIT_ID } from '../config/adUnitIds';
 import {
   maybeRequestInAppReview,
   recordCompletedMatchForReview,
 } from '../config/requestInAppReview';
-import { useAdFlags } from '../hooks/useAdFlags';
+import { Ads, useAdFlags, useAdsStore } from '../ads';
 import {
   getHostShareState,
   isSharingMatch,
@@ -67,6 +64,7 @@ import {
 } from '../utils/playerScoring';
 import { fontSize, hp, wp } from '../utils';
 import {
+  MatchOverNativeAd,
   OverCompleteNativeAd,
   usePreloadedNativeAd,
 } from './OverCompleteNativeAd';
@@ -375,8 +373,7 @@ function ScoringPad({
                 styles.runBtn,
                 {
                   backgroundColor: tone.bg,
-                  borderColor:
-                    tone.bg === colors.background ? tone.fg : tone.bg,
+                  borderColor: tone.bg,
                 },
                 pressed && styles.runCellPressed,
               ]}
@@ -590,11 +587,12 @@ export function LiveScoringPanel({
   const match = useMatchStore(s => s.matches.find(m => m.id === matchId));
 
   const undoRef = useRef<MatchSummary[]>([]);
+  /** The last ball finished the match on its own (target reached / all out / overs done): it can still be undone. */
+  const [autoFinished, setAutoFinished] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [extrasExpanded, setExtrasExpanded] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [bottomBannerVisible, setBottomBannerVisible] = useState(false);
   const [sharingActive, setSharingActive] = useState(() =>
     isSharingMatch(matchId),
   );
@@ -660,6 +658,17 @@ export function LiveScoringPanel({
     }
     if (!suggestion) endPrompted.current = false;
   }, [match, suggestion]);
+
+  // Leaving the scorer any other way (back button, swipe, a reset) must stop
+  // sharing too, or the TCP server and its timer keep running with no scorer.
+  useEffect(
+    () => () => {
+      if (getHostShareState().matchId === matchId) {
+        stopHostShare().catch(() => undefined);
+      }
+    },
+    [matchId],
+  );
 
   const handleClose = useCallback(() => {
     if (getHostShareState().matchId === matchId) {
@@ -874,6 +883,7 @@ export function LiveScoringPanel({
       updateMatch(matchId, () => finalized);
       if (finalized.status === 'completed') {
         setOverCompleteModal(null);
+        setAutoFinished(true);
         setMatchOverModal(finalized);
         recordCompletedMatchForReview();
       } else if (result.overJustCompleted) {
@@ -947,6 +957,7 @@ export function LiveScoringPanel({
     }
     setOverCompleteModal(null);
     setMatchOverModal(null);
+    setAutoFinished(false);
     setEndOpen(false);
     updateMatch(matchId, () => prev);
   }, [matchId, updateMatch]);
@@ -960,6 +971,7 @@ export function LiveScoringPanel({
     setEndOpen(false);
     setOverCompleteModal(null);
     undoRef.current = [];
+    setAutoFinished(false);
     setMatchOverModal(declared);
     recordCompletedMatchForReview();
   }, [matchId, updateMatch]);
@@ -988,16 +1000,10 @@ export function LiveScoringPanel({
   }, [matchOverModal, addMatch, onRepeatMatch]);
 
   const { isInter, isAds } = useAdFlags();
-  const {
-    load: loadInterstitial,
-    show: showInterstitial,
-    isLoaded: interstitialLoaded,
-    isClosed: interstitialClosed,
-    error: interstitialError,
-  } = useInterstitialAd(INTERSTITIAL_AD_UNIT_ID);
-  const pendingScoringAdRef = useRef<'startSecond' | 'repeatMatch' | null>(
-    null,
-  );
+  const adsReady = useAdsStore(s => s.ready);
+  const pendingScoringAdRef = useRef<
+    'startSecond' | 'repeatMatch' | 'done' | null
+  >(null);
   const [holdScoringModals, setHoldScoringModals] = useState(false);
   const {
     nativeAd: overNativeAd,
@@ -1014,65 +1020,66 @@ export function LiveScoringPanel({
     overModalWasOpenRef.current = open;
   }, [overCompleteModal, loadNextOverNativeAd]);
 
+  // Get the shared interstitial ready for the innings break, then for the
+  // match end once the result is in.
+  const matchOverOpen = matchOverModal != null;
   useEffect(() => {
-    if (isInter && isAds) {
-      loadInterstitial();
+    if (isInter && isAds && adsReady) {
+      Ads.prepareInterstitial(matchOverOpen ? 'match_end' : 'innings_break');
     }
-  }, [loadInterstitial, isInter, isAds]);
+  }, [isInter, isAds, adsReady, matchOverOpen]);
 
-  const finishPendingScoringAd = useCallback(() => {
-    const action = pendingScoringAdRef.current;
-    if (action == null) {
-      return;
-    }
-    pendingScoringAdRef.current = null;
-    setHoldScoringModals(false);
-    if (action === 'startSecond') {
-      startSecond();
-    } else {
-      repeatSameMatch();
-    }
-    if (isInter && isAds) {
-      loadInterstitial();
-    }
-  }, [startSecond, repeatSameMatch, isInter, isAds, loadInterstitial]);
-
-  useEffect(() => {
-    if (!interstitialClosed) {
-      return;
-    }
-    finishPendingScoringAd();
-  }, [interstitialClosed, finishPendingScoringAd]);
-
-  useEffect(() => {
-    if (!interstitialError) {
-      return;
-    }
-    finishPendingScoringAd();
-  }, [interstitialError, finishPendingScoringAd]);
-
-  const runAfterInterstitial = useCallback(
-    (action: 'startSecond' | 'repeatMatch') => {
-      if (isInter && isAds && interstitialLoaded) {
-        pendingScoringAdRef.current = action;
-        setHoldScoringModals(true);
-        showInterstitial();
-        return;
-      }
-      if (action === 'startSecond') {
-        startSecond();
-      } else {
-        repeatSameMatch();
+  const closeAfterMatch = useCallback(
+    (adShown: boolean) => {
+      setMatchOverModal(null);
+      handleClose();
+      // Not a review prompt right after an ad.
+      if (!adShown) {
+        maybeRequestInAppReview();
       }
     },
-    [
-      isInter,
-      isAds,
-      interstitialLoaded,
-      showInterstitial,
-      startSecond,
-      repeatSameMatch,
-    ],
+    [handleClose],
+  );
+
+  const runAfterInterstitial = useCallback(
+    (action: 'startSecond' | 'repeatMatch' | 'done') => {
+      if (pendingScoringAdRef.current != null) {
+        return;
+      }
+      const after = (adShown: boolean) => {
+        if (action === 'startSecond') {
+          startSecond();
+        } else if (action === 'repeatMatch') {
+          repeatSameMatch();
+        } else {
+          closeAfterMatch(adShown);
+        }
+      };
+      // The match is over: an "ad-free match" ends here, without an ad.
+      if (action !== 'startSecond' && Ads.endAdFreeMatch()) {
+        after(false);
+        return;
+      }
+      const placement =
+        action === 'startSecond'
+          ? 'innings_break'
+          : action === 'repeatMatch'
+            ? 'repeat_match'
+            : 'match_end';
+      pendingScoringAdRef.current = action;
+      // Hide the sheets only when an ad is really about to cover them.
+      if (Ads.canShowInterstitial(placement)) {
+        setHoldScoringModals(true);
+      }
+      Ads.showInterstitial(placement)
+        .catch(() => false)
+        .then(shown => {
+          pendingScoringAdRef.current = null;
+          setHoldScoringModals(false);
+          after(shown);
+        });
+    },
+    [startSecond, repeatSameMatch, closeAfterMatch],
   );
 
   const dismissOverCompleteModal = useCallback(() => {
@@ -1109,11 +1116,10 @@ export function LiveScoringPanel({
     [matchOverModal],
   );
 
-  const dismissMatchOver = useCallback(() => {
-    setMatchOverModal(null);
-    handleClose();
-    maybeRequestInAppReview();
-  }, [handleClose]);
+  const dismissMatchOver = useCallback(
+    () => runAfterInterstitial('done'),
+    [runAfterInterstitial],
+  );
 
   if (!match || !activeInn) {
     return (
@@ -1169,7 +1175,7 @@ export function LiveScoringPanel({
           </Pressable>
           <Pressable
             onPress={() => {
-              if (match.locked || match.status === 'completed' || undoRef.current.length === 0) return;
+              if (match.locked || (match.status === 'completed' && !autoFinished) || undoRef.current.length === 0) return;
               setUndoOpen(true);
             }}
             style={({ pressed }) => [
@@ -1432,9 +1438,7 @@ export function LiveScoringPanel({
             </>
           )}
         </ScrollView>
-        <View style={bottomBannerVisible ? styles.bottomAdStrip : undefined}>
-          <StickyBottomBannerAd onVisibilityChange={setBottomBannerVisible} />
-        </View>
+        <StickyBottomBannerAd />
       </View>
 
       {extrasExpanded ? (
@@ -1905,7 +1909,22 @@ export function LiveScoringPanel({
               >
                 <Text style={styles.matchOverCtaSecondaryText}>Done</Text>
               </Pressable>
+              {autoFinished && undoRef.current.length > 0 ? (
+                <Pressable
+                  onPress={undo}
+                  hitSlop={8}
+                  style={({ pressed }) => [
+                    styles.matchOverUndo,
+                    pressed && styles.matchOverCtaPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Undo last ball and keep scoring"
+                >
+                  <Text style={styles.matchOverUndoText}>Undo last ball</Text>
+                </Pressable>
+              ) : null}
             </View>
+            {matchOverModal != null ? <MatchOverNativeAd /> : null}
           </View>
           {matchOverModal != null && matchOverModal.margin.kind !== 'tie' ? (
             <MatchWinConfetti key={matchOverModal.id} />
@@ -2056,13 +2075,6 @@ const styles = StyleSheet.create({
   scrollFill: {
     flex: 1,
   },
-  bottomAdStrip: {
-    alignItems: 'center',
-    paddingBottom: 0,
-    backgroundColor: colors.background,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
   scroll: {
     paddingHorizontal: wp(4),
     paddingTop: hp(1),
@@ -2103,22 +2115,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     marginBottom: hp(1),
-  },
-  inningsCompleteHint: {
-    marginTop: hp(0.5),
-    marginBottom: hp(2),
-    padding: wp(3.5),
-    borderRadius: wp(2.5),
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  inningsCompleteHintText: {
-    fontSize: fontSize(14),
-    fontWeight: '600',
-    color: colors.textMuted,
-    textAlign: 'center',
-    lineHeight: fontSize(20),
   },
   toolbar: {
     flexDirection: 'row',
@@ -2231,9 +2227,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize(15),
     fontWeight: '700',
     color: colors.primary,
-  },
-  inningsBanner: {
-    marginBottom: hp(1),
   },
   inningsTagInline: {
     fontSize: fontSize(12),
@@ -2511,136 +2504,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     color: colors.background,
   },
-  inningsTag: {
-    fontSize: fontSize(10),
-    fontWeight: '800',
-    color: colors.primary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  battingName: {
-    fontSize: fontSize(20),
-    fontWeight: '900',
-    color: colors.text,
-    marginTop: hp(0.2),
-  },
-  limitHint: {
-    fontSize: fontSize(12),
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginTop: hp(0.2),
-  },
-  scoreCard: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: wp(3),
-    padding: wp(4),
-    marginBottom: hp(1.2),
-    backgroundColor: colors.surfaceMuted,
-  },
-  scoreCardRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  scoreHuge: {
-    fontSize: fontSize(36),
-    fontWeight: '900',
-    color: colors.text,
-    letterSpacing: -0.5,
-  },
-  scoreSub: {
-    fontSize: fontSize(12),
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginTop: hp(0.2),
-  },
-  scoreMetaCol: {
-    alignItems: 'flex-end',
-  },
-  scoreMetaLbl: {
-    fontSize: fontSize(10),
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-  },
-  scoreMetaVal: {
-    fontSize: fontSize(16),
-    fontWeight: '900',
-    color: colors.text,
-    marginBottom: hp(0.4),
-  },
-  scoreCardStats: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: wp(2),
-    marginTop: hp(1.2),
-    paddingTop: hp(1),
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  scoreCardStatCell: {
-    minWidth: wp(22),
-    flexGrow: 1,
-    flexBasis: '45%',
-    backgroundColor: colors.background,
-    borderRadius: wp(2),
-    paddingVertical: hp(0.8),
-    paddingHorizontal: wp(2.5),
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  scoreCardStatLbl: {
-    fontSize: fontSize(9),
-    fontWeight: '800',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    marginBottom: hp(0.15),
-  },
-  scoreCardStatVal: {
-    fontSize: fontSize(15),
-    fontWeight: '900',
-    color: colors.text,
-  },
-  sectionKicker: {
-    fontSize: fontSize(10),
-    fontWeight: '800',
-    color: colors.primary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
-    marginBottom: hp(0.5),
-    marginTop: hp(0.8),
-  },
-  runsSectionHeader: {
-    marginTop: hp(0.8),
-    marginBottom: hp(0.5),
-    minHeight: hp(3.6),
-    justifyContent: 'center',
-  },
-  runsSectionKicker: {
-    fontSize: fontSize(10),
-    fontWeight: '800',
-    color: colors.primary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
-    lineHeight: fontSize(12),
-    ...Platform.select({
-      android: { textAlignVertical: 'center' as const },
-      default: {},
-    }),
-  },
-  currentOverRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: wp(1.5),
-    paddingVertical: hp(0.8),
-    minHeight: hp(5),
-  },
-  emptyCur: {
-    fontSize: fontSize(12),
-    fontStyle: 'italic',
-    color: colors.textMuted,
-  },
   recentInline: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2755,61 +2618,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.background,
   },
-  runsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: wp(2),
-    marginBottom: hp(0.5),
-  },
-  runCell: {
-    width: (wp(100) - wp(8) - wp(2) * 3) / 4,
-    maxWidth: wp(22),
-    height: hp(6),
-    borderRadius: wp(2.5),
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   runCellPressed: {
     opacity: 0.88,
     transform: [{ scale: 0.97 }],
-  },
-  runCellText: {
-    fontSize: fontSize(20),
-    fontWeight: '900',
-    color: colors.text,
-    textAlign: 'center',
-  },
-  extrasRow: {
-    flexDirection: 'row',
-    gap: wp(2),
-    marginBottom: hp(0.6),
-  },
-  extraBtn: {
-    flex: 1,
-    paddingVertical: hp(1.1),
-    borderRadius: wp(2.5),
-    borderWidth: 2,
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  extraBtnText: {
-    fontSize: fontSize(15),
-    fontWeight: '900',
-    color: colors.text,
-  },
-  wicketBtn: {
-    paddingVertical: hp(1.4),
-    borderRadius: wp(2.5),
-    backgroundColor: PELLET_COLORS.wicket.bg,
-    alignItems: 'center',
-    marginBottom: hp(2),
-  },
-  wicketBtnText: {
-    fontSize: fontSize(15),
-    fontWeight: '800',
-    color: colors.background,
   },
   bottomSheetBackdrop: {
     flex: 1,
@@ -2936,14 +2747,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.background,
   },
-  wicketTileIcon: {
-    fontSize: fontSize(26),
-    color: colors.textMuted,
-    marginBottom: hp(0.6),
-  },
-  wicketTileIconSelected: {
-    color: colors.primary,
-  },
   wicketTileLabel: {
     fontSize: fontSize(12),
     fontWeight: '800',
@@ -3005,24 +2808,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: wp(5),
   },
-  modalSheet: {
-    backgroundColor: colors.background,
-    borderRadius: wp(3),
-    padding: wp(4),
-    maxHeight: '80%',
-  },
   modalTitle: {
     fontSize: fontSize(17),
     fontWeight: '900',
     color: colors.text,
     marginBottom: hp(1),
-  },
-  modalSubtitle: {
-    fontSize: fontSize(13),
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginBottom: hp(1.2),
-    lineHeight: fontSize(18),
   },
   wicketRunsGrid: {
     flexDirection: 'row',
@@ -3051,29 +2841,6 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   wicketRunCellTextSelected: {
-    color: colors.primary,
-  },
-  modalRow: {
-    paddingVertical: hp(1.2),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  modalRowPressed: {
-    backgroundColor: colors.primaryFaint,
-  },
-  modalRowText: {
-    fontSize: fontSize(16),
-    fontWeight: '700',
-    color: colors.text,
-  },
-  modalCancel: {
-    marginTop: hp(1),
-    paddingVertical: hp(1),
-    alignItems: 'center',
-  },
-  modalCancelText: {
-    fontSize: fontSize(15),
-    fontWeight: '700',
     color: colors.primary,
   },
   overCompleteSheet: {
@@ -3231,6 +2998,17 @@ const styles = StyleSheet.create({
   },
   matchOverCtaPressed: {
     opacity: 0.92,
+  },
+  matchOverUndo: {
+    alignSelf: 'center',
+    paddingVertical: hp(0.8),
+    paddingHorizontal: wp(4),
+  },
+  matchOverUndoText: {
+    fontSize: fontSize(14),
+    fontWeight: '700',
+    color: colors.primary,
+    textDecorationLine: 'underline',
   },
   matchOverCtaText: {
     fontSize: fontSize(16),

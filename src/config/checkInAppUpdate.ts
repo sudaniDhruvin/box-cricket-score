@@ -6,6 +6,7 @@ import SpInAppUpdates, {
   type StartUpdateOptions,
   type StatusUpdateEvent,
 } from 'sp-react-native-in-app-updates';
+import { Ads } from '../ads';
 
 const HIGH_PRIORITY_UPDATE = 5;
 
@@ -43,7 +44,10 @@ function onFlexibleUpdateDownloaded() {
       { text: 'Later', style: 'cancel' },
       {
         text: 'Restart',
-        onPress: () => inAppUpdates.installUpdate(),
+        onPress: () => {
+          Ads.expectLeave();
+          inAppUpdates.installUpdate();
+        },
       },
     ],
   );
@@ -123,10 +127,12 @@ export async function checkInAppUpdate(
         attachStatusListener();
       }
 
+      Ads.expectLeave();
       await inAppUpdates.startUpdate({ updateType });
       return;
     }
 
+    Ads.expectLeave();
     await inAppUpdates.startUpdate(getIosUpdateOptions());
   } catch (error) {
     if (isExpectedInAppUpdateFailure(error)) {

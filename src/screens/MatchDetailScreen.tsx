@@ -360,7 +360,7 @@ export function MatchDetailScreen() {
             <Text
               style={[
                 styles.selectedScore,
-                !activeIsWinner && styles.overviewLoser,
+                matchComplete && !tied && !activeIsWinner && styles.overviewLoser,
               ]}
             >
               {activeInnings.runs}/{activeInnings.wickets}
@@ -445,15 +445,13 @@ export function MatchDetailScreen() {
           ) : null}
         </View>
 
-        <HomeListNativeAd />
+        <HomeListNativeAd placement="match_detail" />
 
         <Text style={styles.sectionHeading}>Scorecard</Text>
         <InningsDetail
           label={inningsLabel}
           innings={activeInnings}
-          isWinner={
-            matchComplete && activeInnings.teamId === match.winnerTeamId
-          }
+          isWinner={activeIsWinner}
         />
       </ScrollView>
 

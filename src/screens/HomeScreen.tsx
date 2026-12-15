@@ -20,11 +20,15 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useInterstitialAd } from 'react-native-google-mobile-ads';
-import { HomeEmptyBannerAd } from '../components/HomeEmptyBannerAd';
+import { StickyBottomBannerAd } from '../components/StickyBottomBannerAd';
 import { HomeListNativeAd } from '../components/HomeListNativeAd';
 import { MatchCard } from '../components/MatchCard';
-import { CricketScorebookIcon, MenuIcon, QrScanIcon, TrashIcon } from '../components/ui';
+import {
+  CricketScorebookIcon,
+  MenuIcon,
+  QrScanIcon,
+  TrashIcon,
+} from '../components/ui';
 import { PNGs } from '../assets/images/pngs';
 import type { MainStackParamList } from '../navigation/types';
 import { useMatchStore } from '../store/useMatchStore';
@@ -34,8 +38,7 @@ import type { MatchSummary } from '../types/match';
 import type { MatchDaySection } from '../utils/groupMatchesByDay';
 import { groupMatchesByDay } from '../utils/groupMatchesByDay';
 import { fontSize, hp, wp } from '../utils';
-import { INTERSTITIAL_AD_UNIT_ID } from '../config/adUnitIds';
-import { useAdFlags } from '../hooks/useAdFlags';
+import { Ads, useAdFlags, useAdsStore } from '../ads';
 import {
   formatMatchResult,
   formatOvers,
@@ -53,11 +56,10 @@ type HomeListRow =
   | { kind: 'match'; match: MatchSummary }
   | { kind: 'ad'; id: string };
 
-/** Insert a native ad after every N matches within a day section. */
-const NATIVE_AD_EVERY_N_MATCHES = 4;
-
+/** Insert a native ad after every `every` matches within a day section (Remote Config homeNativeEvery). */
 function sectionsWithNativeAdsBetweenMatches(
   sections: MatchDaySection[],
+  every: number,
 ): { title: string; sortKey: string; data: HomeListRow[] }[] {
   return sections.map(section => {
     const data: HomeListRow[] = [];
@@ -66,10 +68,7 @@ function sectionsWithNativeAdsBetweenMatches(
       data.push({ kind: 'match', match });
       const matchIndex = i + 1;
       const isLast = i === section.data.length - 1;
-      if (
-        matchIndex % NATIVE_AD_EVERY_N_MATCHES === 0 &&
-        !isLast
-      ) {
+      if (matchIndex % every === 0 && !isLast) {
         data.push({
           kind: 'ad',
           id: `ad-${section.sortKey}-after-${match.id}`,
@@ -119,84 +118,87 @@ function LastMatchPreview({
         accessibilityLabel="Open last match details"
         accessibilityHint="Use the Delete match button below to remove it"
       >
-      <View style={styles.lastMatchTop}>
-        <View style={styles.lastMatchStatusRow}>
-          <View
-            style={[
-              styles.lastMatchDot,
-              live ? styles.lastMatchDotLive : styles.lastMatchDotFinal,
-            ]}
-          />
-          <Text style={styles.lastMatchStatus}>{live ? 'LIVE' : 'FINAL'}</Text>
-        </View>
-        <Text style={styles.lastMatchDate}>
-          {formatPlayedDateCompact(m.playedAt)}
-        </Text>
-      </View>
-
-      <View style={styles.lastMatchTeams}>
-        <View style={styles.lastMatchTeamCol}>
-          <Text style={styles.lastMatchTeamName} numberOfLines={1}>
-            {first.teamName}
-          </Text>
-          <Text style={styles.lastMatchScoreRow}>
-            <Text
+        <View style={styles.lastMatchTop}>
+          <View style={styles.lastMatchStatusRow}>
+            <View
               style={[
-                styles.lastMatchScoreMain,
-                winnerFirst && styles.lastMatchScoreWinner,
+                styles.lastMatchDot,
+                live ? styles.lastMatchDotLive : styles.lastMatchDotFinal,
               ]}
-            >
-              {first.runs}
+            />
+            <Text style={styles.lastMatchStatus}>
+              {live ? 'LIVE' : 'FINAL'}
             </Text>
-            <Text style={styles.lastMatchScoreWkts}>/{first.wickets}</Text>
-          </Text>
-          <Text style={styles.lastMatchOvers}>
-            {formatOvers(first.overs)} Overs
+          </View>
+          <Text style={styles.lastMatchDate}>
+            {formatPlayedDateCompact(m.playedAt)}
           </Text>
         </View>
 
-        <View style={styles.lastMatchVs}>
-          <Text style={styles.lastMatchVsText}>VS</Text>
-        </View>
+        <View style={styles.lastMatchTeams}>
+          <View style={styles.lastMatchTeamCol}>
+            <Text style={styles.lastMatchTeamName} numberOfLines={1}>
+              {first.teamName}
+            </Text>
+            <Text style={styles.lastMatchScoreRow}>
+              <Text
+                style={[
+                  styles.lastMatchScoreMain,
+                  winnerFirst && styles.lastMatchScoreWinner,
+                  !winnerFirst && !live && !tied && styles.lastMatchScoreMuted,
+                ]}
+              >
+                {first.runs}
+              </Text>
+              <Text style={styles.lastMatchScoreWkts}>/{first.wickets}</Text>
+            </Text>
+            <Text style={styles.lastMatchOvers}>
+              {formatOvers(first.overs)} Overs
+            </Text>
+          </View>
 
-        <View style={[styles.lastMatchTeamCol, styles.lastMatchTeamColRight]}>
-          <Text
-            style={[styles.lastMatchTeamName, styles.lastMatchTeamNameRight]}
-            numberOfLines={1}
-          >
-            {second.teamName}
-          </Text>
-          <Text
-            style={[styles.lastMatchScoreRow, styles.lastMatchScoreRowRight]}
-          >
+          <View style={styles.lastMatchVs}>
+            <Text style={styles.lastMatchVsText}>VS</Text>
+          </View>
+
+          <View style={[styles.lastMatchTeamCol, styles.lastMatchTeamColRight]}>
             <Text
-              style={[
-                styles.lastMatchScoreMain,
-                winnerSecond && styles.lastMatchScoreWinner,
-                !winnerSecond && !live && styles.lastMatchScoreMuted,
-              ]}
+              style={[styles.lastMatchTeamName, styles.lastMatchTeamNameRight]}
+              numberOfLines={1}
             >
-              {second.runs}
+              {second.teamName}
             </Text>
-            <Text style={styles.lastMatchScoreWkts}>/{second.wickets}</Text>
-          </Text>
-          <Text style={[styles.lastMatchOvers, styles.lastMatchOversRight]}>
-            {formatOvers(second.overs)} Overs
-          </Text>
+            <Text
+              style={[styles.lastMatchScoreRow, styles.lastMatchScoreRowRight]}
+            >
+              <Text
+                style={[
+                  styles.lastMatchScoreMain,
+                  winnerSecond && styles.lastMatchScoreWinner,
+                  !winnerSecond && !live && !tied && styles.lastMatchScoreMuted,
+                ]}
+              >
+                {second.runs}
+              </Text>
+              <Text style={styles.lastMatchScoreWkts}>/{second.wickets}</Text>
+            </Text>
+            <Text style={[styles.lastMatchOvers, styles.lastMatchOversRight]}>
+              {formatOvers(second.overs)} Overs
+            </Text>
+          </View>
         </View>
-      </View>
 
-      <View style={styles.lastMatchResultRow}>
-        <View style={styles.lastMatchTrophy}>
-          <Image
-            source={PNGs.TrophyIcon}
-            style={{ width: wp(4), height: wp(4), tintColor: colors.primary }}
-          />
+        <View style={styles.lastMatchResultRow}>
+          <View style={styles.lastMatchTrophy}>
+            <Image
+              source={PNGs.TrophyIcon}
+              style={{ width: wp(4), height: wp(4), tintColor: colors.primary }}
+            />
+          </View>
+          <Text style={styles.lastMatchResult} numberOfLines={2}>
+            {headline}
+          </Text>
         </View>
-        <Text style={styles.lastMatchResult} numberOfLines={2}>
-          {headline}
-        </Text>
-      </View>
       </Pressable>
       <Pressable
         onPress={onDelete}
@@ -275,15 +277,15 @@ function SeasonOverview({
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const [bannerVisible, setBannerVisible] = useState(false);
   const navigation =
     useNavigation<NativeStackNavigationProp<MainStackParamList, 'Home'>>();
   const [fabVisible, setFabVisible] = useState(false);
   const fabShownRef = useRef(false);
-  const pendingNavigateAfterInterstitialRef = useRef(false);
   const { isInter, isNative, isAds } = useAdFlags();
-  const { load, show, isLoaded, isClosed, error } = useInterstitialAd(
-    INTERSTITIAL_AD_UNIT_ID,
-  );
+  const adsReady = useAdsStore(s => s.ready);
+  const homeNativeEvery = useAdsStore(s => s.config.homeNativeEvery);
+  const showingInterstitialRef = useRef(false);
   const savedMatches = useMatchStore(s => s.matches);
   const removeMatch = useMatchStore(s => s.removeMatch);
 
@@ -320,37 +322,21 @@ export function HomeScreen() {
   }, [navigation]);
 
   useEffect(() => {
-    if (isInter && isAds) {
-      load();
+    if (isInter && isAds && adsReady) {
+      Ads.prepareInterstitial('new_match');
     }
-  }, [load, isInter, isAds]);
-
-  useEffect(() => {
-    if (!isClosed || !pendingNavigateAfterInterstitialRef.current) {
-      return;
-    }
-    pendingNavigateAfterInterstitialRef.current = false;
-    proceedToNewMatch();
-    load();
-  }, [isClosed, proceedToNewMatch, load]);
-
-  useEffect(() => {
-    if (!error || !pendingNavigateAfterInterstitialRef.current) {
-      return;
-    }
-    pendingNavigateAfterInterstitialRef.current = false;
-    proceedToNewMatch();
-    load();
-  }, [error, proceedToNewMatch, load]);
+  }, [isInter, isAds, adsReady]);
 
   const onPressStartNewInnings = useCallback(() => {
-    if (isInter && isAds && isLoaded) {
-      pendingNavigateAfterInterstitialRef.current = true;
-      show();
-    } else {
-      proceedToNewMatch();
+    if (showingInterstitialRef.current) {
+      return;
     }
-  }, [isInter, isAds, isLoaded, show, proceedToNewMatch]);
+    showingInterstitialRef.current = true;
+    Ads.showInterstitial('new_match').finally(() => {
+      showingInterstitialRef.current = false;
+      proceedToNewMatch();
+    });
+  }, [proceedToNewMatch]);
 
   const sections = useMemo(
     () => groupMatchesByDay(savedMatches),
@@ -359,14 +345,14 @@ export function HomeScreen() {
 
   const listSections = useMemo(() => {
     if (isNative && isAds) {
-      return sectionsWithNativeAdsBetweenMatches(sections);
+      return sectionsWithNativeAdsBetweenMatches(sections, homeNativeEvery);
     }
     return sections.map(section => ({
       title: section.title,
       sortKey: section.sortKey,
       data: section.data.map(match => ({ kind: 'match' as const, match })),
     }));
-  }, [sections, isNative, isAds]);
+  }, [sections, isNative, isAds, homeNativeEvery]);
 
   const totalMatches = savedMatches.length;
 
@@ -438,239 +424,245 @@ export function HomeScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <SectionList
-        sections={listSections}
-        keyExtractor={row => (row.kind === 'match' ? row.match.id : row.id)}
-        renderItem={renderItem}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        renderSectionHeader={({ section }) => {
-          if (totalMatches === 0) {
-            return null;
-          }
-          const n = matchCountInSection(section.data);
-          return (
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>{section.title}</Text>
-              <Text style={styles.sectionCount}>
-                {n} {n === 1 ? 'match' : 'matches'}
-              </Text>
-            </View>
-          );
-        }}
-        stickySectionHeadersEnabled
-        contentContainerStyle={[
-          styles.listContent,
-          {
-            paddingBottom: Math.max(insets.bottom, hp(3)) + hp(10),
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <View style={styles.headerBar}>
-              <View style={styles.headerSide}>
-                <View style={styles.avatarWrap}>
-                  <Image
-                    source={PNGs.LOGO}
-                    style={styles.headerLogo}
-                    resizeMode="cover"
-                    accessibilityLabel="Crick Shots logo"
-                  />
-                </View>
-              </View>
-              <Text style={styles.appTitle}>Crick Shots</Text>
-              <View style={[styles.headerSide, styles.headerActions]}>
-                <Pressable
-                  onPress={openScanToWatch}
-                  style={({ pressed }) => [
-                    styles.headerScanBtn,
-                    pressed && styles.settingsBtnPressed,
-                  ]}
-                  android_ripple={{
-                    color: colors.primarySoft,
-                    borderless: true,
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Watch live. Scan the scorer's code."
-                >
-                  <QrScanIcon size={wp(5.5)} color={colors.primary} />
-                </Pressable>
-                <Pressable
-                  onPress={openDrawer}
-                  style={({ pressed }) => [
-                    styles.settingsBtn,
-                    pressed && styles.settingsBtnPressed,
-                  ]}
-                  android_ripple={{
-                    color: colors.primarySoft,
-                    borderless: true,
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Open settings menu"
-                >
-                  <MenuIcon size={wp(5.5)} color={colors.primary} />
-                </Pressable>
-              </View>
-            </View>
-
-            <View style={styles.ctaCard}>
-              <View style={styles.ctaEyebrow}>
-                <CricketScorebookIcon size={wp(4)} color={colors.background} />
-                <Text style={styles.ctaEyebrowText}>READY WHEN YOU ARE</Text>
-              </View>
-              <Text style={styles.ctaTitle}>Make it a match</Text>
-              <Text style={styles.ctaSub}>
-                Set your teams, choose the overs, and keep every ball in play.
-              </Text>
-              <View style={styles.ctaActions}>
-                <Pressable
-                  onPress={onPressStartNewInnings}
-                  style={({ pressed }) => [
-                    styles.quickStartBtn,
-                    pressed && styles.quickStartBtnPressed,
-                  ]}
-                  android_ripple={{
-                    color: 'rgba(255, 255, 255, 0.22)',
-                    foreground: true,
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="New match. Set up a match and begin scoring."
-                >
-                  <Image
-                    source={PNGs.PLAY_ICON}
-                    style={{
-                      width: wp(4),
-                      height: wp(4),
-                      tintColor: colors.primary,
-                    }}
-                  />
-                  <Text style={styles.quickStartText}>New Match</Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={openScanToWatch}
-                  style={({ pressed }) => [
-                    styles.watchLiveBtn,
-                    pressed && styles.watchLiveBtnPressed,
-                  ]}
-                  android_ripple={{
-                    color: colors.primarySoft,
-                    foreground: true,
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Watch live. Scan the scorer's code on the same Wi-Fi."
-                >
-                  <QrScanIcon size={wp(4.5)} color={colors.background} />
-                  <Text style={styles.watchLiveText}>Watch Live</Text>
-                </Pressable>
-              </View>
-            </View>
-
-            {liveMatch ? (
-              <Pressable
-                onPress={continueLiveScoring}
-                style={({ pressed }) => [
-                  styles.continueLiveStrip,
-                  pressed && styles.continueLiveStripPressed,
-                ]}
-                android_ripple={{
-                  color: 'rgba(255, 255, 255, 0.18)',
-                  foreground: true,
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Continue scoring live match"
-              >
-                <View style={styles.continueLiveLeft}>
-                  <View style={styles.continueLiveBadge}>
-                    <View style={styles.continueLiveDot} />
-                    <Text style={styles.continueLiveBadgeText}>LIVE</Text>
-                  </View>
-                  <Text style={styles.continueLiveTeams} numberOfLines={1}>
-                    {liveMatch.innings[0].teamName} vs{' '}
-                    {liveMatch.innings[1].teamName}
-                  </Text>
-                  <Text style={styles.continueLiveScore} numberOfLines={1}>
-                    {liveMatch.innings[0].runs}/{liveMatch.innings[0].wickets} ·{' '}
-                    {liveMatch.innings[1].runs}/{liveMatch.innings[1].wickets}
-                  </Text>
-                </View>
-                <Text style={styles.continueLiveCta}>Continue</Text>
-              </Pressable>
-            ) : null}
-
-            {lastMatch ? (
-              <View style={styles.dashboardSection}>
-                <Text style={styles.dashboardHeading}>Last Match</Text>
-                <LastMatchPreview
-                  match={lastMatch}
-                  onPress={openLastMatch}
-                  onLongPress={() => confirmDeleteMatch(lastMatch)}
-                  onDelete={() => confirmDeleteMatch(lastMatch)}
-                />
-              </View>
-            ) : null}
-
-            {totalMatches > 0 ? (
-              <View style={styles.dashboardSection}>
-                <Text style={styles.dashboardHeading}>Season Overview</Text>
-                <SeasonOverview
-                  matchCount={totalMatches}
-                  totalRuns={seasonStats.runs}
-                  totalWickets={seasonStats.wickets}
-                />
-              </View>
-            ) : null}
-
-            {totalMatches > 0 ? (
-              <View style={styles.allMatchesHeader}>
-                <Text style={styles.dashboardHeading}>All Matches</Text>
-                <Text style={styles.allMatchesSub}>
-                  Newest first under each day
+      <View style={styles.body}>
+        <SectionList
+          sections={listSections}
+          keyExtractor={row => (row.kind === 'match' ? row.match.id : row.id)}
+          renderItem={renderItem}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          renderSectionHeader={({ section }) => {
+            if (totalMatches === 0) {
+              return null;
+            }
+            const n = matchCountInSection(section.data);
+            return (
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>{section.title}</Text>
+                <Text style={styles.sectionCount}>
+                  {n} {n === 1 ? 'match' : 'matches'}
                 </Text>
               </View>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          <View style={styles.listEmpty}>
-            <Text style={styles.listEmptyTitle}>No matches yet</Text>
-            <Text style={styles.listEmptySub}>
-              Your scorecards will show up here when the game gets going.
-            </Text>
-
-            <HomeEmptyBannerAd />
-          </View>
-        }
-      />
-      {fabVisible ? (
-        <Pressable
-          onPress={onPressStartNewInnings}
-          style={({ pressed }) => [
-            styles.fab,
+            );
+          }}
+          stickySectionHeadersEnabled
+          contentContainerStyle={[
+            styles.listContent,
             {
-              bottom: Math.max(insets.bottom, hp(2)) + hp(1),
+              // Room for the floating New Match button; the banner below takes
+              // the system bar's inset when it is up.
+              paddingBottom:
+                (bannerVisible ? hp(2) : Math.max(insets.bottom, hp(3))) +
+                hp(10),
             },
-            pressed && styles.fabPressed,
           ]}
-          // android_ripple={{
-          //   color: 'rgba(255, 255, 255, 0.25)',
-          //   borderless: true,
-          // }}
-          accessibilityRole="button"
-          accessibilityLabel="Start new match"
-        >
-          <Image
-            source={PNGs.BatBallIcon}
-            style={{
-              width: wp(5),
-              height: wp(5),
-              tintColor: colors.background,
-            }}
-          />
-          <Text style={styles.fabPlus}>New Match</Text>
-        </Pressable>
-      ) : null}
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <View style={styles.headerBar}>
+                <View style={styles.headerSide}>
+                  <View style={styles.avatarWrap}>
+                    <Image
+                      source={PNGs.LOGO}
+                      style={styles.headerLogo}
+                      resizeMode="cover"
+                      accessibilityLabel="Crick Shots logo"
+                    />
+                  </View>
+                </View>
+                <Text style={styles.appTitle}>Crick Shots</Text>
+                <View style={[styles.headerSide, styles.headerActions]}>
+                  <Pressable
+                    onPress={openScanToWatch}
+                    style={({ pressed }) => [
+                      styles.headerScanBtn,
+                      pressed && styles.settingsBtnPressed,
+                    ]}
+                    android_ripple={{
+                      color: colors.primarySoft,
+                      borderless: true,
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Watch live. Scan the scorer's code."
+                  >
+                    <QrScanIcon size={wp(5.5)} color={colors.primary} />
+                  </Pressable>
+                  <Pressable
+                    onPress={openDrawer}
+                    style={({ pressed }) => [
+                      styles.settingsBtn,
+                      pressed && styles.settingsBtnPressed,
+                    ]}
+                    android_ripple={{
+                      color: colors.primarySoft,
+                      borderless: true,
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open settings menu"
+                  >
+                    <MenuIcon size={wp(5.5)} color={colors.primary} />
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={styles.ctaCard}>
+                <View style={styles.ctaEyebrow}>
+                  <CricketScorebookIcon
+                    size={wp(4)}
+                    color={colors.background}
+                  />
+                  <Text style={styles.ctaEyebrowText}>READY WHEN YOU ARE</Text>
+                </View>
+                <Text style={styles.ctaTitle}>Make it a match</Text>
+                <Text style={styles.ctaSub}>
+                  Set your teams, choose the overs, and keep every ball in play.
+                </Text>
+                <View style={styles.ctaActions}>
+                  <Pressable
+                    onPress={onPressStartNewInnings}
+                    style={({ pressed }) => [
+                      styles.quickStartBtn,
+                      pressed && styles.quickStartBtnPressed,
+                    ]}
+                    android_ripple={{
+                      color: 'rgba(255, 255, 255, 0.22)',
+                      foreground: true,
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="New match. Set up a match and begin scoring."
+                  >
+                    <Image
+                      source={PNGs.PLAY_ICON}
+                      style={{
+                        width: wp(4),
+                        height: wp(4),
+                        tintColor: colors.primary,
+                      }}
+                    />
+                    <Text style={styles.quickStartText}>New Match</Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={openScanToWatch}
+                    style={({ pressed }) => [
+                      styles.watchLiveBtn,
+                      pressed && styles.watchLiveBtnPressed,
+                    ]}
+                    android_ripple={{
+                      color: colors.primarySoft,
+                      foreground: true,
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Watch live. Scan the scorer's code on the same Wi-Fi."
+                  >
+                    <QrScanIcon size={wp(4.5)} color={colors.background} />
+                    <Text style={styles.watchLiveText}>Watch Live</Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {liveMatch ? (
+                <Pressable
+                  onPress={continueLiveScoring}
+                  style={({ pressed }) => [
+                    styles.continueLiveStrip,
+                    pressed && styles.continueLiveStripPressed,
+                  ]}
+                  android_ripple={{
+                    color: 'rgba(255, 255, 255, 0.18)',
+                    foreground: true,
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continue scoring live match"
+                >
+                  <View style={styles.continueLiveLeft}>
+                    <View style={styles.continueLiveBadge}>
+                      <View style={styles.continueLiveDot} />
+                      <Text style={styles.continueLiveBadgeText}>LIVE</Text>
+                    </View>
+                    <Text style={styles.continueLiveTeams} numberOfLines={1}>
+                      {liveMatch.innings[0].teamName} vs{' '}
+                      {liveMatch.innings[1].teamName}
+                    </Text>
+                    <Text style={styles.continueLiveScore} numberOfLines={1}>
+                      {liveMatch.innings[0].runs}/{liveMatch.innings[0].wickets}{' '}
+                      · {liveMatch.innings[1].runs}/
+                      {liveMatch.innings[1].wickets}
+                    </Text>
+                  </View>
+                  <Text style={styles.continueLiveCta}>Continue</Text>
+                </Pressable>
+              ) : null}
+
+              {lastMatch ? (
+                <View style={styles.dashboardSection}>
+                  <Text style={styles.dashboardHeading}>Last Match</Text>
+                  <LastMatchPreview
+                    match={lastMatch}
+                    onPress={openLastMatch}
+                    onLongPress={() => confirmDeleteMatch(lastMatch)}
+                    onDelete={() => confirmDeleteMatch(lastMatch)}
+                  />
+                </View>
+              ) : null}
+
+              {totalMatches > 0 ? (
+                <View style={styles.dashboardSection}>
+                  <Text style={styles.dashboardHeading}>Season Overview</Text>
+                  <SeasonOverview
+                    matchCount={totalMatches}
+                    totalRuns={seasonStats.runs}
+                    totalWickets={seasonStats.wickets}
+                  />
+                </View>
+              ) : null}
+
+              {totalMatches > 0 ? (
+                <View style={styles.allMatchesHeader}>
+                  <Text style={styles.dashboardHeading}>All Matches</Text>
+                  <Text style={styles.allMatchesSub}>
+                    Newest first under each day
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          }
+          ListEmptyComponent={
+            <View style={styles.listEmpty}>
+              <Text style={styles.listEmptyTitle}>No matches yet</Text>
+              <Text style={styles.listEmptySub}>
+                Your scorecards will show up here when the game gets going.
+              </Text>
+            </View>
+          }
+        />
+        {fabVisible ? (
+          <Pressable
+            onPress={onPressStartNewInnings}
+            style={({ pressed }) => [
+              styles.fab,
+              {
+                bottom:
+                  (bannerVisible ? 0 : Math.max(insets.bottom, hp(2))) + hp(1),
+              },
+              pressed && styles.fabPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Start new match"
+          >
+            <Image
+              source={PNGs.BatBallIcon}
+              style={{
+                width: wp(5),
+                height: wp(5),
+                tintColor: colors.background,
+              }}
+            />
+            <Text style={styles.fabPlus}>New Match</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <StickyBottomBannerAd home onVisibilityChange={setBannerVisible} />
     </View>
   );
 }
@@ -689,6 +681,7 @@ const cardShadow = Platform.select({
 });
 
 const styles = StyleSheet.create({
+  body: { flex: 1 },
   root: {
     flex: 1,
     backgroundColor: colors.background,

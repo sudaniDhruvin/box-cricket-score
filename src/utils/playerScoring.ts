@@ -3,7 +3,6 @@ import type {
   InningsCrew,
   MatchSquad,
   MatchSummary,
-  SquadPlayer,
   TeamInnings,
   WicketDismissal,
 } from '../types/match';
@@ -58,11 +57,6 @@ export function playerName(squads: MatchSquad[] | undefined, userId: number | nu
     if (found) return found.name;
   }
   return 'Player';
-}
-
-export function squadPlayer(squad: MatchSquad | undefined, userId: number | null): SquadPlayer | undefined {
-  if (userId == null || squad == null) return undefined;
-  return squad.players.find(player => player.userId === userId);
 }
 
 /** Two batters are required until only one player in the side is left. */

@@ -77,7 +77,7 @@ export function ScanToWatchScreen() {
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScreenHeader
         backLabel="Back"
         title="Watch live"

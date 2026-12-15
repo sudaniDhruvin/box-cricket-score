@@ -7,7 +7,6 @@ import {
   LIVE_SHARE_PATH,
   LIVE_SHARE_PORT,
   LIVE_SHARE_TYPE,
-  buildWsUrl,
   createSessionToken,
   createViewerId,
   encodeFrame,
@@ -61,7 +60,6 @@ describe('liveShare protocol', () => {
       matchName: 'Titans vs Strikers',
     });
     expect(LIVE_SHARE_PORT).toBe(8899);
-    expect(buildWsUrl(parsed!)).toBe('tcp://192.168.43.1:8899');
   });
 
   it('rejects invalid join payloads', () => {

@@ -1,5 +1,6 @@
 import InAppReview from 'react-native-in-app-review';
 import { useUserStore } from '../store/useUserStore';
+import { Ads } from '../ads';
 
 const MIN_COMPLETED_MATCHES = 3;
 const REVIEW_COOLDOWN_MS = 90 * 24 * 60 * 60 * 1000;
@@ -54,6 +55,7 @@ export async function maybeRequestInAppReview(
   }
 
   try {
+    Ads.expectLeave();
     await InAppReview.RequestInAppReview();
     markInAppReviewPrompted();
   } catch (error) {

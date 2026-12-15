@@ -5,7 +5,6 @@ export {
   LIVE_SHARE_TYPE,
   LIVE_SHARE_KEEPALIVE_MS,
   LIVE_SHARE_STALE_MS,
-  buildWsUrl,
   createSessionToken,
   createViewerId,
   encodeFrame,

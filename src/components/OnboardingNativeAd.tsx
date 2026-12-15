@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   Image,
@@ -8,62 +8,19 @@ import {
   View,
 } from 'react-native';
 import {
-  NativeAd,
   NativeAdView,
   NativeAsset,
   NativeAssetType,
   NativeMediaView,
 } from 'react-native-google-mobile-ads';
-import { NATIVE_AD_UNIT_ID } from '../config/adUnitIds';
-import { useAdFlags } from '../hooks/useAdFlags';
+import { useNativeAd } from '../ads';
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
 
 export function OnboardingNativeAd() {
-  const { isNative, isAds } = useAdFlags();
-  const [nativeAd, setNativeAd] = useState<NativeAd | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { nativeAd, failed } = useNativeAd('onboarding');
   const cardFade = useRef(new Animated.Value(0)).current;
   const cardLift = useRef(new Animated.Value(6)).current;
-
-  useEffect(() => {
-    if (!isAds) {
-      return;
-    }
-    if (!isNative) {
-      return;
-    }
-    let cancelled = false;
-    NativeAd.createForAdRequest(NATIVE_AD_UNIT_ID)
-      .then(ad => {
-        if (!cancelled) {
-          setNativeAd(ad);
-        }
-      })
-      .catch(error => {
-        console.error('error', error);
-
-        if (!cancelled) {
-          setFailed(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isNative, isAds]);
-
-  useEffect(() => {
-    if (!isAds) {
-      return;
-    }
-
-    if (!nativeAd) {
-      return;
-    }
-    return () => {
-      nativeAd.destroy();
-    };
-  }, [nativeAd, isAds]);
 
   useEffect(() => {
     if (!nativeAd) {
@@ -87,7 +44,7 @@ export function OnboardingNativeAd() {
     ]).start();
   }, [nativeAd, cardFade, cardLift]);
 
-  if (!isAds || !isNative || failed || !nativeAd) {
+  if (failed || !nativeAd) {
     return null;
   }
 

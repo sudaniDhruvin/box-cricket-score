@@ -1,153 +1,149 @@
 import { useKeepAwake } from '@sayem314/react-native-keep-awake';
-import React, { useCallback, useEffect, useRef } from 'react';
-import { StatusBar, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, StatusBar, StyleSheet } from 'react-native';
 import BootSplash from 'react-native-bootsplash';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import mobileAds, { useAppOpenAd } from 'react-native-google-mobile-ads';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { checkInAppUpdate } from './src/config/checkInAppUpdate';
-import { initializeAdRemoteConfig } from './src/config/fetchAdRemoteConfig';
-import { APP_OPEN_AD_UNIT_ID } from './src/config/adUnitIds';
+import { Ads } from './src/ads';
+import { LaunchSplash, useLaunchCount } from './src/components/LaunchSplash';
+import { OfflineReminder } from './src/components/OfflineReminder';
 import { startPushListeners } from './src/notifications/push';
-import { getAdFlags } from './src/store/useAdConfigStore';
 import RootNavigator from './src/navigation';
 
 /**
- * Cold-start wait for App Open. If the ad isn't ready by then, skip it so
- * users aren't stuck on splash — but only abandon AFTER this timeout.
+ * Opening the app, like Foldr.
+ *
+ * **A fresh start.** When an interstitial may follow, the splash stays up
+ * with a count to 100% while it loads (at most launchInterWaitMs), the ad
+ * shows over the splash, and the app appears when the ad is closed. With no
+ * ad in time the count ends and the app opens; with none possible (ads off,
+ * removed, AdMob had none last time) the app opens at once, with no bar:
+ * nobody waits for nothing.
+ *
+ * **Coming back.** When the person leaves the app (Home, another app, the
+ * screen off) and a return ad is possible, the splash goes over the app right
+ * then, so the return opens on it, and the same count and interstitial
+ * follow. Not when the app itself sent them away (photo picker, permission,
+ * Google sign-in, review, update, an ad), and never on scoring / spectating
+ * screens: see Ads.returnAdPossible.
  */
-const APP_OPEN_LOAD_TIMEOUT_MS = 8000;
-
 const App = () => {
   useKeepAwake();
-  const {
-    load: loadAppOpenAd,
-    show: showAppOpenAd,
-    isLoaded: appOpenLoaded,
-    isClosed: appOpenClosed,
-    error: appOpenError,
-  } = useAppOpenAd(APP_OPEN_AD_UNIT_ID);
 
-  const splashHiddenRef = useRef(false);
-  /** Still eligible to show a cold-start App Open (not timed out / not shown). */
-  const coldStartPendingRef = useRef(false);
-  const appOpenShownRef = useRef(false);
+  const [splash, setSplash] = useState<'launch' | 'return' | null>(() =>
+    Ads.launchAdPossible() ? 'launch' : null,
+  );
+  const count = useLaunchCount();
+  /** A start or a return is being handled: no new cover meanwhile. */
+  const busy = useRef(true);
+  /** When the person left with the splash put over the app for their return. */
+  const leftAt = useRef<number | null>(null);
 
-  const hideSplashScreen = useCallback(() => {
-    if (splashHiddenRef.current) {
+  const nativeSplashHidden = useRef(false);
+  const hideNativeSplash = useCallback((fade: boolean) => {
+    if (nativeSplashHidden.current) {
       return;
     }
-    splashHiddenRef.current = true;
-    BootSplash.hide({ fade: true }).catch(err => {
+    nativeSplashHidden.current = true;
+    BootSplash.hide({ fade }).catch(err => {
       console.error('error hiding splash screen', err);
     });
   }, []);
 
-  const abandonColdStartAppOpen = useCallback(() => {
-    coldStartPendingRef.current = false;
-    hideSplashScreen();
-  }, [hideSplashScreen]);
+  const uncover = useCallback(() => {
+    setSplash(null);
+    Ads.setSplashUp(false);
+    busy.current = false;
+  }, []);
 
+  /** The count and the interstitial over the splash; resolves when it is all over. */
+  const runAd = useCallback(
+    async (kind: 'launch' | 'return') => {
+      count.start(Ads.launchWaitMs);
+      try {
+        await Ads.showLaunchInterstitial(count.finish, kind);
+      } catch (e: unknown) {
+        console.error(`${kind} ad failed`, e);
+      }
+      // No ad after all: the count still ends at 100 before the app opens.
+      await count.finish();
+    },
+    [count],
+  );
+
+  // Fresh start.
   useEffect(() => {
     let cancelled = false;
-    let loadTimeout: ReturnType<typeof setTimeout> | undefined;
-
+    // The app's own splash normally takes over as soon as it is drawn.
+    const fallback = setTimeout(() => hideNativeSplash(false), 1500);
     (async () => {
-      try {
-        await initializeAdRemoteConfig();
-        const flags = getAdFlags();
-        if (__DEV__) {
-          console.log('[Ads] flags', flags, 'appOpenUnit', APP_OPEN_AD_UNIT_ID);
-        }
-        if (flags.isAds) {
-          await mobileAds().initialize();
-        }
-      } catch (e: unknown) {
-        console.error('App startup init failed', e);
+      if (splash === 'launch') {
+        await runAd('launch');
+      } else {
+        hideNativeSplash(true);
       }
       if (cancelled) {
         return;
       }
+      hideNativeSplash(false);
+      uncover();
       checkInAppUpdate();
-
-      const flags = getAdFlags();
-      if (flags.isAds && flags.isOpenApp) {
-        coldStartPendingRef.current = true;
-        loadAppOpenAd();
-        loadTimeout = setTimeout(() => {
-          if (!appOpenShownRef.current) {
-            console.warn(
-              '[Ads] App Open load timed out — continuing without it',
-            );
-            abandonColdStartAppOpen();
-          }
-        }, APP_OPEN_LOAD_TIMEOUT_MS);
-      } else {
-        if (__DEV__ && flags.isAds && !flags.isOpenApp) {
-          console.warn(
-            '[Ads] isOpenApp is false in Remote Config — App Open skipped',
-          );
-        }
-        hideSplashScreen();
-      }
     })();
-
     return () => {
       cancelled = true;
-      if (loadTimeout) {
-        clearTimeout(loadTimeout);
-      }
+      clearTimeout(fallback);
     };
-  }, [loadAppOpenAd, hideSplashScreen, abandonColdStartAppOpen]);
+    // Runs once, for this start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // AdMob cold-start pattern: keep splash until loaded, then show ad.
-  // Do NOT gate on splashHiddenRef — that previously blocked late loads.
+  // Leaving and coming back.
   useEffect(() => {
-    if (!appOpenLoaded) {
-      return;
-    }
-    if (!coldStartPendingRef.current || appOpenShownRef.current) {
-      return;
-    }
-
-    appOpenShownRef.current = true;
-    coldStartPendingRef.current = false;
-
-    // Let the activity settle briefly so AdMob can present over the splash.
-    const showTimer = setTimeout(() => {
-      try {
-        showAppOpenAd();
-      } catch (e) {
-        console.error('[Ads] App Open show failed', e);
-        hideSplashScreen();
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'background') {
+        if (busy.current || leftAt.current != null || !Ads.returnAdPossible()) {
+          return;
+        }
+        // Cover now, so the return opens on the splash and not on a flash
+        // of the last screen.
+        leftAt.current = Date.now();
+        count.progress.setValue(0);
+        Ads.setSplashUp(true);
+        setSplash('return');
+        return;
       }
-    }, 150);
-
-    return () => clearTimeout(showTimer);
-  }, [appOpenLoaded, showAppOpenAd, hideSplashScreen]);
-
-  useEffect(() => {
-    if (!appOpenClosed) {
-      return;
-    }
-    hideSplashScreen();
-  }, [appOpenClosed, hideSplashScreen]);
+      if (next !== 'active' || leftAt.current == null || busy.current) {
+        return;
+      }
+      const awayMs = Date.now() - leftAt.current;
+      leftAt.current = null;
+      busy.current = true;
+      (async () => {
+        if (Ads.returnAdDue(awayMs)) {
+          await runAd('return');
+        }
+        uncover();
+      })();
+    });
+    return () => sub.remove();
+  }, [count, runAd, uncover]);
 
   useEffect(() => startPushListeners(), []);
-
-  useEffect(() => {
-    if (!appOpenError) {
-      return;
-    }
-    console.warn('[Ads] App Open error', appOpenError);
-    abandonColdStartAppOpen();
-  }, [appOpenError, abandonColdStartAppOpen]);
 
   return (
     <GestureHandlerRootView style={styles.gestureRoot}>
       <SafeAreaProvider style={styles.container}>
         <StatusBar barStyle="dark-content" />
         <RootNavigator />
+        <OfflineReminder />
+        {splash ? (
+          <LaunchSplash
+            count={count}
+            loading
+            onShown={() => hideNativeSplash(false)}
+          />
+        ) : null}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

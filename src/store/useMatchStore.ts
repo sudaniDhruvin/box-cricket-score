@@ -6,10 +6,24 @@ export interface MatchListState {
   matches: MatchSummary[];
   cloudDeletions: { clientId: string; ownerId: number }[];
   addMatch: (match: MatchSummary) => void;
+  /** Keeps a copy of a match fetched from the server (e.g. a group scorecard) without claiming it for upload. */
+  importMatch: (match: MatchSummary) => void;
   updateMatch: (id: string, updater: (m: MatchSummary) => MatchSummary) => void;
   removeMatch: (id: string) => void;
   clearAllMatches: () => void;
-  markMatchSynced: (id: string, ownerId: number, clientId: string, revision: number, updatedAt: string) => void;
+  /**
+   * The upload of `id` as it was at `sentUpdatedAt` succeeded. If the match
+   * changed while the upload was in flight it stays pending (with the server
+   * ids recorded), so the newer balls go up on the next sync.
+   */
+  markMatchSynced: (
+    id: string,
+    ownerId: number,
+    clientId: string,
+    revision: number,
+    updatedAt: string,
+    sentUpdatedAt?: string,
+  ) => void;
   mergeCloudMatches: (rows: MatchSummary[], ownerId: number) => void;
   markCloudDeletionSynced: (clientId: string, ownerId: number) => void;
 }
@@ -27,6 +41,24 @@ const createMatchListState: StateCreator<MatchListState> = set => ({
         ...state.matches,
       ],
     })),
+  importMatch: match =>
+    set(state =>
+      state.matches.some(m => m.id === match.id)
+        ? state
+        : {
+            matches: [
+              {
+                ...match,
+                syncMeta: {
+                  ...match.syncMeta,
+                  state: 'synced' as const,
+                  updatedAt: match.syncMeta?.updatedAt ?? new Date().toISOString(),
+                },
+              },
+              ...state.matches,
+            ],
+          },
+    ),
   updateMatch: (id, updater) =>
     set(state => ({
       matches: state.matches.map(m => {
@@ -47,18 +79,31 @@ const createMatchListState: StateCreator<MatchListState> = set => ({
       matches: state.matches.filter(m => m.id !== id),
       cloudDeletions: addCloudDeletion(state.cloudDeletions, state.matches.find(m => m.id === id)),
     })),
-  clearAllMatches: () =>
-    set(state => ({
-      matches: [],
-      cloudDeletions: state.matches.reduce(
-        (deletions, match) => addCloudDeletion(deletions, match),
-        state.cloudDeletions,
-      ),
-    })),
-  markMatchSynced: (id, ownerId, clientId, revision, updatedAt) =>
+  // Clears this phone only. Matches backed up to an account stay in the
+  // cloud (and come back on the next sync); deleting one match on purpose
+  // (removeMatch) still deletes it from the cloud.
+  clearAllMatches: () => set({ matches: [] }),
+  markMatchSynced: (id, ownerId, clientId, revision, updatedAt, sentUpdatedAt) =>
     set(state => ({
       matches: state.matches.map(match => {
         if (match.id !== id) return match;
+        const changedSince =
+          sentUpdatedAt !== undefined &&
+          match.syncMeta?.updatedAt !== undefined &&
+          match.syncMeta.updatedAt !== sentUpdatedAt;
+        if (changedSince) {
+          return {
+            ...match,
+            syncMeta: {
+              ...match.syncMeta,
+              state: 'pending' as const,
+              updatedAt: match.syncMeta!.updatedAt,
+              ownerId,
+              clientId,
+              revision,
+            },
+          };
+        }
         return {
           ...match,
           syncMeta: {

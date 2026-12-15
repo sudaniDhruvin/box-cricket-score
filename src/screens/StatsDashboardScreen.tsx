@@ -8,6 +8,7 @@ import { useMatchStore } from '../store/useMatchStore';
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
 import { hasExpandedCareer, phoneCareer } from '../utils/playerStats';
+import { HomeListNativeAd } from '../components/HomeListNativeAd';
 
 export function StatsDashboardScreen() {
   const insets = useSafeAreaInsets();
@@ -58,6 +59,9 @@ export function StatsDashboardScreen() {
         {loading && !profile ? <ActivityIndicator style={styles.spinner} color={colors.primary} /> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!loading && (statistics || phone) ? <CareerStats stats={statistics} phone={phone} /> : null}
+        <View style={styles.adSlot}>
+          <HomeListNativeAd placement="stats" />
+        </View>
         <View style={styles.noteCard}>
           <Text style={styles.noteTitle}>Your scorecards</Text>
           <Text style={styles.noteBody}>Quick Mode keeps match totals on this phone. Sign in to see your profile and groups.</Text>
@@ -68,6 +72,7 @@ export function StatsDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
+  adSlot: { marginTop: hp(2) },
   root: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, paddingHorizontal: wp(5), paddingTop: hp(2.5), gap: hp(1.7) },
   eyebrow: { color: colors.primary, fontSize: fontSize(10), fontWeight: '900', letterSpacing: 1.2 },

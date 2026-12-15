@@ -74,6 +74,7 @@ import { JOIN_TYPES, joinButtonLabel, joinTypeLabel, joinTypeOf, roleLabel, visi
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StickyBottomBannerAd } from '../components/StickyBottomBannerAd';
 
 type Navigation = NativeStackNavigationProp<MainStackParamList>;
 type GroupTab = 'feed' | 'about' | 'polls' | 'members' | 'stats' | 'matches' | 'reports';
@@ -748,7 +749,7 @@ export function CommunityScreen() {
         try {
           const card = await getGroupMatchScorecard(group.id, match.id);
           if (card.match?.id && card.match.innings?.length === 2) {
-            useMatchStore.getState().addMatch(card.match);
+            useMatchStore.getState().importMatch(card.match);
             navigation.navigate('NewMatch', { resumeMatchId: card.match.id });
             return;
           }
@@ -1364,6 +1365,10 @@ export function CommunityScreen() {
           </View>
         ) : null}
       </ScrollView>
+      {/* Browsing tabs (not the feed, which has its own native cards): one banner above the tab bar. */}
+      {view === 'group' && group && (tab === 'stats' || tab === 'members' || tab === 'matches') ? (
+        <StickyBottomBannerAd />
+      ) : null}
       <AppSheet
         visible={sheet === 'create' || sheet === 'settings'}
         title={sheet === 'settings' ? 'Group settings' : 'New group'}
@@ -1572,12 +1577,8 @@ const styles = StyleSheet.create({
   inboxBadgeText: { color: colors.background, fontSize: fontSize(8), fontWeight: '800' },
   noteRow: { paddingVertical: hp(1.1), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   noteUnread: { backgroundColor: colors.primaryFaint, marginHorizontal: -wp(4), paddingHorizontal: wp(4) },
-  voteTrack: { height: hp(0.7), borderRadius: wp(1), backgroundColor: colors.chip, marginTop: hp(0.5), overflow: 'hidden' },
-  voteFill: { height: '100%', backgroundColor: colors.primary, borderRadius: wp(1) },
   loading: { marginVertical: hp(0.8) },
   emptyState: { flex: 1, padding: wp(7), justifyContent: 'center', gap: hp(1.5) },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: wp(2), marginTop: hp(1) },
-  welcome: { flex: 1 },
   flex: { flex: 1, minWidth: 0 },
   eyebrow: { color: colors.primary, fontSize: fontSize(10), fontWeight: '800', letterSpacing: 0.8 },
   heading: { color: colors.text, fontSize: fontSize(19), fontWeight: '800', marginTop: hp(0.3) },
@@ -1598,28 +1599,16 @@ const styles = StyleSheet.create({
   muted: { color: colors.textMuted, fontSize: fontSize(12), lineHeight: fontSize(17) },
   body: { color: colors.text, fontSize: fontSize(13), lineHeight: fontSize(19) },
   caption: { color: colors.textMuted, fontSize: fontSize(10), marginTop: hp(0.3) },
-  error: { color: colors.primary, backgroundColor: colors.primaryFaint, padding: wp(3), marginHorizontal: wp(5), borderRadius: wp(2), fontSize: fontSize(12) },
-  notice: { color: colors.text, backgroundColor: colors.primaryFaint, padding: wp(3), marginHorizontal: wp(5), borderRadius: wp(2), fontSize: fontSize(12) },
   tab: { paddingHorizontal: wp(3), paddingVertical: hp(1.25), borderBottomWidth: 3, borderBottomColor: 'transparent' },
   activeTab: { borderBottomColor: colors.primary },
   tabText: { color: colors.inkSecondary, fontSize: fontSize(14), fontWeight: '700' },
   activeTabText: { color: colors.primary },
   switchRow: { minHeight: hp(5), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: wp(3), borderRadius: wp(2), borderWidth: 1, borderColor: colors.border },
-  chosenOption: { borderColor: colors.primary, backgroundColor: colors.primaryFaint },
-  pill: { color: colors.primary, backgroundColor: colors.primaryFaint, overflow: 'hidden', paddingHorizontal: wp(2), paddingVertical: hp(0.4), borderRadius: wp(3), fontSize: fontSize(10), fontWeight: '800', textTransform: 'uppercase' },
-  notification: { paddingVertical: hp(1), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: hp(0.3) },
   reportItem: { paddingVertical: hp(0.8), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: hp(0.4) },
   scorecard: { marginTop: hp(1), padding: wp(3), borderRadius: wp(2), backgroundColor: colors.primaryFaint, gap: hp(0.8) },
   scorecardRow: { paddingVertical: hp(0.6), borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   score: { color: colors.primary, fontSize: fontSize(20), fontWeight: '900' },
-  photoStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: wp(2) },
   photoPreview: { width: wp(24), height: wp(24), borderRadius: wp(2), backgroundColor: colors.surfaceMuted },
-  groupCard: { borderRadius: wp(3), borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: 'hidden' },
-  groupCover: { height: hp(8), backgroundColor: colors.primary },
-  groupBody: { flexDirection: 'row', alignItems: 'center', gap: wp(2), padding: wp(3) },
-  groupIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: wp(2) },
-  detailCover: { height: hp(14), borderRadius: wp(3), backgroundColor: colors.primary, marginTop: hp(1) },
   emptyCard: { margin: wp(4), padding: wp(4), borderRadius: wp(3), backgroundColor: colors.background, gap: hp(0.6) },
   sheetScroll: { maxHeight: hp(62) },
   sheetContent: { gap: hp(1), paddingBottom: hp(1) },

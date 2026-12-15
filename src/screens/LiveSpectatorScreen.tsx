@@ -10,7 +10,9 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HomeListNativeAd } from '../components/HomeListNativeAd';
 import { InningsBallByBall } from '../components/InningsBallByBall';
+import { StickyBottomBannerAd } from '../components/StickyBottomBannerAd';
 import { ScreenHeader } from '../components/ui';
 import {
   connectViewer,
@@ -67,6 +69,7 @@ function bannerTitle(status: ViewerConnectionStatus): string {
 }
 
 export function LiveSpectatorScreen() {
+  const [bannerVisible, setBannerVisible] = useState(false);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const { params } = useRoute<SpectatorRoute>();
@@ -214,7 +217,8 @@ export function LiveSpectatorScreen() {
         <ScrollView
           contentContainerStyle={[
             styles.scroll,
-            { paddingBottom: Math.max(insets.bottom, hp(2)) },
+            // The banner below takes the bottom inset when it is up.
+            { paddingBottom: bannerVisible ? hp(2) : Math.max(insets.bottom, hp(2)) },
           ]}
           showsVerticalScrollIndicator={false}
         >
@@ -261,6 +265,11 @@ export function LiveSpectatorScreen() {
             </View>
           </View>
 
+          {/* Spectators watch a whole match: one native card under the score. */}
+          <View style={styles.adSlot}>
+            <HomeListNativeAd placement="spectator" />
+          </View>
+
           <View style={styles.tabRow}>
             <Pressable
               onPress={() => setActiveTab(0)}
@@ -293,6 +302,7 @@ export function LiveSpectatorScreen() {
 
         </ScrollView>
       )}
+      <StickyBottomBannerAd onVisibilityChange={setBannerVisible} />
     </View>
   );
 }
@@ -301,6 +311,9 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  adSlot: {
+    marginTop: hp(1.5),
   },
   livePill: {
     backgroundColor: colors.primarySoft,

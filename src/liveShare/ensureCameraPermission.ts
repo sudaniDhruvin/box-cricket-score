@@ -1,4 +1,5 @@
 import { PermissionsAndroid, Platform } from 'react-native';
+import { Ads } from '../ads';
 
 export async function ensureCameraPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') {
@@ -12,6 +13,7 @@ export async function ensureCameraPermission(): Promise<boolean> {
     return true;
   }
 
+  Ads.expectLeave();
   const result = await PermissionsAndroid.request(
     PermissionsAndroid.PERMISSIONS.CAMERA,
     {

@@ -20,17 +20,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MainStackParamList } from '../navigation/types';
 import { useMatchStore } from '../store/useMatchStore';
 import { colors } from '../theme/colors';
+import { AdFreeMatchOffer } from '../components/AdFreeMatchOffer';
 import { LiveScoringPanel } from '../components/LiveScoringPanel';
 import { StickyBottomBannerAd } from '../components/StickyBottomBannerAd';
 import { PNGs } from '../assets/images/pngs';
 import {
   ChoiceRow,
-  CricketScorebookIcon,
-  CricketStumpsIcon,
   ScreenHeader,
   showToast,
 } from '../components/ui';
-import { useAdFlags } from '../hooks/useAdFlags';
+import { useAdFlags } from '../ads';
 import { createLiveMatch } from '../utils/createLiveMatch';
 import { fontSize, hp, wp } from '../utils';
 
@@ -289,12 +288,6 @@ export function NewMatchScreen() {
 
               <View style={styles.card}>
                 <StepperRow
-                  // icon={
-                  //   <CricketScorebookIcon
-                  //     size={wp(5)}
-                  //     color={colors.primary}
-                  //   />
-                  // }
                   title="Overs"
                   subtitle="Per innings"
                   value={overs}
@@ -305,12 +298,6 @@ export function NewMatchScreen() {
                 />
                 <View style={styles.paramDivider} />
                 <StepperRow
-                  // icon={
-                  //   <CricketStumpsIcon
-                  //     size={wp(5)}
-                  //     color={colors.primary}
-                  //   />
-                  // }
                   title="Players"
                   subtitle="Per team"
                   value={players}
@@ -321,6 +308,7 @@ export function NewMatchScreen() {
                 />
               </View>
 
+              <AdFreeMatchOffer />
             </ScrollView>
 
             <View
@@ -488,14 +476,7 @@ export function NewMatchScreen() {
         )}
       </KeyboardAvoidingView>
       {showBanner ? (
-        <View
-          style={
-            bottomBannerVisible
-              ? [styles.bannerStrip, { paddingBottom: insets.bottom }]
-              : undefined
-          }>
-          <StickyBottomBannerAd onVisibilityChange={setBottomBannerVisible} />
-        </View>
+        <StickyBottomBannerAd onVisibilityChange={setBottomBannerVisible} />
       ) : null}
     </View>
   );
@@ -698,19 +679,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textMuted,
     marginTop: hp(0.25),
-  },
-  error: {
-    fontSize: fontSize(13),
-    fontWeight: '700',
-    color: colors.live,
-    marginBottom: hp(1),
-  },
-  bannerStrip: {
-    alignItems: 'center',
-    backgroundColor: colors.background,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    paddingTop: hp(0.6),
   },
   footer: {
     position: 'absolute',

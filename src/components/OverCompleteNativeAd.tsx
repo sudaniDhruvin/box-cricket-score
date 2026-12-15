@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -13,61 +13,25 @@ import {
   NativeAssetType,
   NativeMediaView,
 } from 'react-native-google-mobile-ads';
-import { NATIVE_AD_UNIT_ID } from '../config/adUnitIds';
-import { useAdFlags } from '../hooks/useAdFlags';
+import { useNativeAd } from '../ads';
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
 
 /**
- * Fetches the over-complete native ad ahead of the sheet so it can render immediately.
- * Call `loadNext` after the sheet closes to prepare the following over.
+ * Fetches the over-complete native ad ahead of the sheet so it can render
+ * immediately. Call `loadNext` after the sheet closes to prepare the next over.
  */
 export function usePreloadedNativeAd() {
-  const { isNative, isAds } = useAdFlags();
-  const enabled = isAds && isNative;
-  const [nativeAd, setNativeAd] = useState<NativeAd | null>(null);
-  const [failed, setFailed] = useState(false);
-  const adRef = useRef<NativeAd | null>(null);
-  const requestIdRef = useRef(0);
+  return useNativeAd('over_complete');
+}
 
-  const loadNext = useCallback(() => {
-    if (!enabled) {
-      return;
-    }
-    const requestId = ++requestIdRef.current;
-    adRef.current?.destroy();
-    adRef.current = null;
-    setNativeAd(null);
-    setFailed(false);
-    NativeAd.createForAdRequest(NATIVE_AD_UNIT_ID)
-      .then(ad => {
-        if (requestIdRef.current !== requestId) {
-          ad.destroy();
-          return;
-        }
-        adRef.current = ad;
-        setNativeAd(ad);
-      })
-      .catch(() => {
-        if (requestIdRef.current === requestId) {
-          setFailed(true);
-        }
-      });
-  }, [enabled]);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    loadNext();
-    return () => {
-      requestIdRef.current += 1;
-      adRef.current?.destroy();
-      adRef.current = null;
-    };
-  }, [enabled, loadNext]);
-
-  return { nativeAd, failed, loadNext };
+/**
+ * The compact native ad for the match-over (result) sheet. Asks for its ad
+ * when the sheet opens, so a long match never shows a stale one.
+ */
+export function MatchOverNativeAd() {
+  const { nativeAd, failed } = useNativeAd('match_over');
+  return <OverCompleteNativeAd nativeAd={nativeAd} failed={failed} />;
 }
 
 /**
@@ -81,9 +45,7 @@ export function OverCompleteNativeAd({
   nativeAd: NativeAd | null;
   failed: boolean;
 }) {
-  const { isNative, isAds } = useAdFlags();
-
-  if (!isAds || !isNative || failed) {
+  if (failed) {
     return null;
   }
 

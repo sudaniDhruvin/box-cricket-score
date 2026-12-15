@@ -14,6 +14,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   getMyProfile,
+  isLoginRejected,
   getMyStatistics,
   logoutAccount,
   updateMyProfile,
@@ -92,9 +93,13 @@ export function AccountScreen() {
         setStats(null);
       }
     } catch (cause) {
-      clearAccessToken();
-      setUser(null);
-      setAuthenticated(false);
+      // Signed out only when the server refused the login; offline, the
+      // person stays signed in and sees why the profile did not load.
+      if (isLoginRejected(cause)) {
+        clearAccessToken();
+        setUser(null);
+        setAuthenticated(false);
+      }
       const message = cause instanceof Error ? cause.message : 'Please sign in again with Google.';
       setError(message);
       showToast(message, 'error');
@@ -187,7 +192,6 @@ export function AccountScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.toolbar}>
         <Text style={styles.toolbarTitle}>Profile</Text>
-        <View style={styles.editButton} />
       </View>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + hp(3) }]} keyboardShouldPersistTaps="handled">
         {loading && !user ? <ActivityIndicator color={colors.primary} style={styles.spinner} /> : null}
@@ -304,7 +308,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   toolbarTitle: { color: colors.text, fontSize: fontSize(18), fontWeight: '800' },
-  editButton: { minWidth: wp(16), alignItems: 'flex-end', paddingVertical: hp(1) },
   editText: { color: colors.primary, fontSize: fontSize(14), fontWeight: '800' },
   content: { paddingBottom: hp(2), gap: hp(1) },
   spinner: { marginTop: hp(4) },
@@ -340,7 +343,6 @@ const styles = StyleSheet.create({
   detail: { color: colors.text, fontSize: fontSize(14), lineHeight: fontSize(22) },
   linkRow: { minHeight: hp(5), justifyContent: 'center' },
   linkText: { color: colors.primary, fontSize: fontSize(15), fontWeight: '700' },
-  success: { color: colors.primary, fontSize: fontSize(14), fontWeight: '700' },
   error: { color: colors.primary, backgroundColor: colors.primaryFaint, padding: wp(3), borderRadius: wp(2), fontSize: fontSize(13), fontWeight: '600' },
   empty: { padding: wp(4), borderRadius: wp(3), backgroundColor: colors.surfaceMuted },
   editScroll: { maxHeight: hp(62) },

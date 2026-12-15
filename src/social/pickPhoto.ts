@@ -1,7 +1,9 @@
 import { launchImageLibrary, type Asset } from 'react-native-image-picker';
 import type { UploadFile } from '../api/client';
+import { Ads } from '../ads';
 
 export async function pickPhoto(): Promise<Asset | null> {
+  Ads.expectLeave();
   const result = await launchImageLibrary({
     mediaType: 'photo',
     selectionLimit: 1,

@@ -8,3 +8,7 @@
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
 # Add any project specific keep options here:
+
+# react-native-device-info looks up the Play Install Referrer client by
+# reflection; without this R8 renames it and getInstallReferrer() stops working.
+-keep class com.android.installreferrer.api.** { *; }

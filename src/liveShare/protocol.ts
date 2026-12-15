@@ -86,11 +86,6 @@ export function createViewerId(): string {
   return `v-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** @deprecated TCP does not use WebSocket URLs; kept for older helpers/tests. */
-export function buildWsUrl(payload: LiveShareJoinPayload): string {
-  return `tcp://${payload.host}:${payload.port}`;
-}
-
 export function serializeMessage(message: LiveShareMessage): string {
   return JSON.stringify(message);
 }

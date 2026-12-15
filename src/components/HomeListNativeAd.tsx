@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -8,60 +8,27 @@ import {
   View,
 } from 'react-native';
 import {
-  NativeAd,
   NativeAdView,
   NativeAsset,
   NativeAssetType,
   NativeMediaView,
 } from 'react-native-google-mobile-ads';
-import { NATIVE_AD_UNIT_ID } from '../config/adUnitIds';
-import { useAdFlags } from '../hooks/useAdFlags';
+import { useNativeAd, type NativePlacement } from '../ads';
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
 
 /**
- * One native ad row for the Home match list (inserted between match cards per day).
+ * One native ad row for the Home match list (inserted between match cards
+ * per day), also used on match detail.
  */
-export function HomeListNativeAd() {
-  const { isNative, isAds } = useAdFlags();
-  const [nativeAd, setNativeAd] = useState<NativeAd | null>(null);
-  const [failed, setFailed] = useState(false);
+export function HomeListNativeAd({
+  placement = 'home_list',
+}: {
+  placement?: NativePlacement;
+}) {
+  const { nativeAd, failed } = useNativeAd(placement);
 
-  useEffect(() => {
-    if (!isAds) {
-      return;
-    }
-
-    if (!isNative) {
-      return;
-    }
-    let cancelled = false;
-    NativeAd.createForAdRequest(NATIVE_AD_UNIT_ID)
-      .then(ad => {
-        if (!cancelled) {
-          setNativeAd(ad);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFailed(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isNative, isAds]);
-
-  useEffect(() => {
-    if (!nativeAd) {
-      return;
-    }
-    return () => {
-      nativeAd.destroy();
-    };
-  }, [nativeAd]);
-
-  if (!isNative || failed) {
+  if (failed) {
     return null;
   }
 

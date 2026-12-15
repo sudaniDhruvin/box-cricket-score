@@ -69,6 +69,7 @@ export async function syncMatches(ownerId: number): Promise<{
           saved.clientId,
           saved.revision,
           saved.clientUpdatedAt,
+          match.syncMeta?.updatedAt,
         );
     }
     uploaded += 1;

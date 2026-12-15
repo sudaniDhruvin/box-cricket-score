@@ -6,9 +6,11 @@ import { ApiError, exchangeGoogleIdToken } from '../api/client';
 import { setAccessToken } from '../api/session';
 import { GOOGLE_WEB_CLIENT_ID } from '../config/googleAuth';
 import { useAppRuntime } from '../navigation/AppRuntimeContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showToast } from '../components/ui';
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
+import { Ads } from '../ads';
 
 function configureGoogleSignIn(): void {
   GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID.trim() });
@@ -27,6 +29,7 @@ function signInMessage(cause: unknown): string {
 }
 
 export function GoogleSignInScreen() {
+  const insets = useSafeAreaInsets();
   const { setAuthenticated, selectMode } = useAppRuntime();
   const [loading, setLoading] = useState(false);
 
@@ -65,8 +68,8 @@ export function GoogleSignInScreen() {
     try {
       configureGoogleSignIn();
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      Ads.expectLeave();
       const googleResponse = await GoogleSignin.signIn();
-      console.log('googleResponse =--->', googleResponse)
       if (googleResponse.type !== 'success') return;
       const googleIdToken = googleResponse.data.idToken;
       if (!googleIdToken) throw new Error('Google sign-in could not be completed. Try again.');
@@ -82,7 +85,7 @@ export function GoogleSignInScreen() {
   }, [configured, setAuthenticated]);
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingTop: insets.top }]}>
       <Image source={PNGs.LOGO} style={styles.logo} resizeMode="contain" />
       <Text style={styles.eyebrow}>STATS MODE</Text>
       <Text style={styles.title}>Sign in with Google</Text>
@@ -105,7 +108,7 @@ export function GoogleSignInScreen() {
       <Pressable onPress={() => selectMode(null)} style={styles.backButton} accessibilityRole="button">
         <Text style={styles.backText}>Choose another mode</Text>
       </Pressable>
-      <Text style={styles.privacyNote}>Quick Mode remains available offline and does not require an account.</Text>
+      <Text style={[styles.privacyNote, { bottom: insets.bottom + hp(3) }]}>Quick Mode remains available offline and does not require an account.</Text>
     </View>
   );
 }
@@ -122,8 +125,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.8 },
   setupNote: { marginTop: hp(1.5), padding: wp(3.5), borderRadius: wp(2.5), backgroundColor: colors.surfaceMuted, color: colors.textMuted, fontSize: fontSize(12), lineHeight: fontSize(18) },
-  error: { marginTop: hp(1.5), color: colors.live, fontSize: fontSize(13), lineHeight: fontSize(19), textAlign: 'center' },
   backButton: { marginTop: hp(2.5), padding: wp(3) },
   backText: { color: colors.primary, fontSize: fontSize(14), fontWeight: '700' },
-  privacyNote: { position: 'absolute', bottom: hp(3), paddingHorizontal: wp(5), color: colors.textMuted, fontSize: fontSize(11), textAlign: 'center' },
+  privacyNote: { position: 'absolute', paddingHorizontal: wp(5), color: colors.textMuted, fontSize: fontSize(11), textAlign: 'center' },
 });

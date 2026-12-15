@@ -160,5 +160,4 @@ const styles = StyleSheet.create({
     fontSize: fontSize(15),
   },
   username: { color: colors.textMuted, fontSize: fontSize(13), fontWeight: '700' },
-  error: { color: colors.primary, backgroundColor: colors.primaryFaint, padding: wp(3), borderRadius: wp(2), fontSize: fontSize(13), fontWeight: '600' },
 });

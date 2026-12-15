@@ -1,8 +1,7 @@
 export const PNGs = {
-  LOGO: require('../../../../assets/crick-shots-icon-source.png'),
-  SPLASH_SCREEN: require('./splash_screen.png'),
+  /** 480 px: shown at most ~100 dp. The 1254 px source stays in /assets for icon work. */
+  LOGO: require('./app-logo.png'),
   LEFT_ARROW: require('./leftArrow.png'),
-  CROSS: require('./cross.png'),
   PLAY_ICON: require('./play-button.png'),
   BatBallIcon: require('./batBallIcon.png'),
   GraphIcon: require('./graphIcon.png'),
@@ -10,11 +9,11 @@ export const PNGs = {
   TrophyIcon: require('./trophyIcon.png'),
   BatBallOutlineIcon: require('./batBallOutlineIcon.png'),
   RightArrowIcon: require('./rightArrowIcon.png'),
-  SettingIcon: require('./settingIcon.png'),
   StumpedOutIcon: require('./stumpedOutIcon.png'),
   CaughtOutIcon: require('./caughtOutIcon.png'),
   RunOutIcon: require('./runOutIcon.png'),
   LBWOutIcon: require('./LBWOutIcon.png'),
   WarningIcon: require('./warningIcon.png'),
-  AppBanner: require('./Box_Cricket_Score_ Live_Banner.png'),
+  /** 1080 px JPEG (was a 2.1 MB PNG). */
+  AppBanner: require('./drawer-banner.jpg'),
 };

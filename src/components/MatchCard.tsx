@@ -115,7 +115,7 @@ export function MatchCard({ match: m, onPress, onLongPress }: MatchCardProps) {
               <View
                 style={[
                   styles.nameRow,
-                  !winnerFirst && styles.nameRowLoser,
+                  !winnerFirst && !tied && styles.nameRowLoser,
                 ]}>
                 {winnerFirst ? (
                   <View style={styles.winBadge}>
@@ -125,7 +125,7 @@ export function MatchCard({ match: m, onPress, onLongPress }: MatchCardProps) {
                 <Text
                   style={[
                     styles.teamName,
-                    !winnerFirst && styles.teamNameLoser,
+                    !winnerFirst && !tied && styles.teamNameLoser,
                   ]}
                   numberOfLines={1}>
                   {first.teamName}
@@ -134,7 +134,7 @@ export function MatchCard({ match: m, onPress, onLongPress }: MatchCardProps) {
               <Text
                 style={[
                   styles.scoreLine,
-                  !winnerFirst && styles.scoreLineLoser,
+                  !winnerFirst && !tied && styles.scoreLineLoser,
                 ]}>
                 {first.runs}/{first.wickets}{' '}
                 <Text style={styles.oversInline}>({formatOvers(first.overs)})</Text>
@@ -150,13 +150,13 @@ export function MatchCard({ match: m, onPress, onLongPress }: MatchCardProps) {
                 style={[
                   styles.nameRow,
                   styles.nameRowRight,
-                  !winnerSecond && styles.nameRowLoser,
+                  !winnerSecond && !tied && styles.nameRowLoser,
                 ]}>
                 <Text
                   style={[
                     styles.teamName,
                     styles.teamNameRight,
-                    !winnerSecond && styles.teamNameLoser,
+                    !winnerSecond && !tied && styles.teamNameLoser,
                   ]}
                   numberOfLines={1}>
                   {second.teamName}
@@ -171,7 +171,7 @@ export function MatchCard({ match: m, onPress, onLongPress }: MatchCardProps) {
                 style={[
                   styles.scoreLine,
                   styles.scoreLineRight,
-                  !winnerSecond && styles.scoreLineLoser,
+                  !winnerSecond && !tied && styles.scoreLineLoser,
                 ]}>
                 {second.runs}/{second.wickets}{' '}
                 <Text style={styles.oversInline}>

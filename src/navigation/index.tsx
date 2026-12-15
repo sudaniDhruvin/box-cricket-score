@@ -1,15 +1,20 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator } from '@react-navigation/drawer';
-import { NavigationContainer } from '@react-navigation/native';
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { ToastHost } from '../components/ui';
+import NetInfo from '@react-native-community/netinfo';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { Ads } from '../ads';
+import { PrimaryButton, ToastHost } from '../components/ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FeatherTabIcon } from '../components/ui/FeatherIcon';
 
 import { CustomDrawerContent } from './CustomDrawerContent';
-import { AppRuntimeContext, useAppRuntime, type AppMode } from './AppRuntimeContext';
+import { AppRuntimeContext, useAppRuntime } from './AppRuntimeContext';
 import { HomeScreen } from '../screens/HomeScreen';
 import { LiveSpectatorScreen } from '../screens/LiveSpectatorScreen';
 import { MatchDetailScreen } from '../screens/MatchDetailScreen';
@@ -21,9 +26,10 @@ import { AccountScreen } from '../screens/AccountScreen';
 import { CommunityScreen } from '../screens/CommunityScreen';
 import { GoogleSignInScreen } from '../screens/GoogleSignInScreen';
 import { CompleteProfileScreen } from '../screens/CompleteProfileScreen';
-import { getMyProfile, type PlayerProfile } from '../api/client';
+import { getMyProfile, isLoginRejected, type PlayerProfile } from '../api/client';
 import { syncPushRegistration } from '../notifications/push';
 import { clearAccessToken } from '../api/session';
+import { startAutoSync } from '../api/autoSync';
 import { isProfileComplete } from '../social/labels';
 import { ModeSelectionScreen } from '../screens/ModeSelectionScreen';
 import { StatsDashboardScreen } from '../screens/StatsDashboardScreen';
@@ -168,6 +174,10 @@ function StatsTabsNavigator() {
 
 const styles = StyleSheet.create({
   gate: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
+  gatePadded: { paddingHorizontal: wp(8) },
+  gateTitle: { color: colors.text, fontSize: fontSize(18), fontWeight: '800', textAlign: 'center' },
+  gateBody: { marginTop: hp(1), color: colors.textMuted, fontSize: fontSize(14), lineHeight: fontSize(21), textAlign: 'center' },
+  gateButton: { marginTop: hp(3), alignSelf: 'stretch' },
   navigator: { flex: 1 },
 });
 
@@ -175,23 +185,62 @@ function StatsEntry() {
   const { setAuthenticated } = useAppRuntime();
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [ready, setReady] = useState(false);
+  /** The profile could not be loaded (offline, server down): the person stays signed in. */
+  const [failed, setFailed] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setReady(false);
+    setFailed(null);
     getMyProfile()
       .then(next => {
         setProfile(next);
         setReady(true);
         void syncPushRegistration();
       })
-      .catch(() => {
-        clearAccessToken();
-        setAuthenticated(false);
+      .catch((cause: unknown) => {
+        if (isLoginRejected(cause)) {
+          clearAccessToken();
+          setAuthenticated(false);
+          return;
+        }
+        setFailed(cause instanceof Error ? cause.message : 'Could not connect. Check your internet and try again.');
       });
   }, [setAuthenticated]);
 
   useEffect(() => { load(); }, [load]);
 
+  // Failed while offline: try again by itself once internet comes back
+  // (only on that change, so a server error does not retry in a loop).
+  useEffect(() => {
+    if (failed == null) return undefined;
+    let wasOffline = false;
+    return NetInfo.addEventListener(state => {
+      const online = state.isConnected === true && state.isInternetReachable !== false;
+      if (!online) {
+        wasOffline = true;
+      } else if (wasOffline) {
+        wasOffline = false;
+        load();
+      }
+    });
+  }, [failed, load]);
+
+  // Back up matches automatically while signed in (B2).
+  const ownerId = profile?.id;
+  useEffect(() => {
+    if (ownerId == null) return undefined;
+    return startAutoSync(ownerId);
+  }, [ownerId]);
+
+  if (failed != null && !profile) {
+    return (
+      <View style={[styles.gate, styles.gatePadded]}>
+        <Text style={styles.gateTitle}>Could not load your profile</Text>
+        <Text style={styles.gateBody}>{failed}</Text>
+        <PrimaryButton label="Try again" onPress={load} style={styles.gateButton} />
+      </View>
+    );
+  }
   if (!ready || !profile) {
     return (
       <View style={styles.gate}>
@@ -205,15 +254,26 @@ function StatsEntry() {
   return <StatsTabsNavigator />;
 }
 
+
+/** Tells the ads which screen is on show (no return ad on scoring and similar screens). */
+const navigationRef = createNavigationContainerRef<Record<string, object | undefined>>();
+const trackRoute = () => Ads.setRoute(navigationRef.getCurrentRoute()?.name);
+
 const RootNavigator = () => {
   const hasCompletedOnboarding = useUserStore(s => s.hasCompletedOnboarding);
-  const [mode, selectMode] = useState<AppMode | null>(null);
+  // Remembered between launches; "Change app mode" in the menu sets it back to null.
+  const mode = useUserStore(s => s.appMode);
+  const selectMode = useUserStore(s => s.setAppMode);
   const [authenticated, setAuthenticated] = useState(() => Boolean(getAccessToken()));
 
   return (
     <AppRuntimeContext.Provider value={{ mode, selectMode, authenticated, setAuthenticated }}>
       <View style={styles.navigator}>
-      <NavigationContainer key={mode ?? 'mode-selection'}>
+      <NavigationContainer
+        key={mode ?? 'mode-selection'}
+        ref={navigationRef}
+        onReady={trackRoute}
+        onStateChange={trackRoute}>
         {mode === null ? (
           <ModeSelectionScreen onSelect={selectMode} />
         ) : mode === 'quick' ? (

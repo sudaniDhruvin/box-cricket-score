@@ -47,6 +47,8 @@ import {
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
 import { AppSheet, ChoiceRow, PlayerAvatar, PrimaryButton, pushToastCover, showToast, ToastPill } from './ui';
+import { Ads, useAdsStore } from '../ads';
+import { HomeListNativeAd } from './HomeListNativeAd';
 
 const FILE_LIMIT = 8 * 1024 * 1024;
 const TOTAL_LIMIT = 20 * 1024 * 1024;
@@ -296,6 +298,9 @@ function FeedVideo({
   );
 }
 
+/** Most native cards in one feed: each one is its own ad request. */
+const FEED_AD_SLOTS = 3;
+
 function PostCard({
   post,
   playingId,
@@ -415,6 +420,11 @@ export function GroupFeedPanel({
   const insets = useSafeAreaInsets();
   const [keyboardLift, setKeyboardLift] = useState(0);
   const [posts, setPosts] = useState<FeedPost[]>([]);
+  const feedNativeEvery = useAdsStore(st => st.config.feedNativeEvery);
+  // A native card after every N posts, at most FEED_AD_SLOTS of them.
+  const feedAdAfter = (index: number) =>
+    (index + 1) % feedNativeEvery === 0 &&
+    (index + 1) / feedNativeEvery <= FEED_AD_SLOTS;
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [topic, setTopic] = useState<PostTopic>('talk');
@@ -469,6 +479,7 @@ export function GroupFeedPanel({
   const choosePhotos = async () => {
     try {
       const room = 8 - (video ? 1 : 0);
+      Ads.expectLeave();
       const result = await launchImageLibrary({
         mediaType: 'photo',
         selectionLimit: room,
@@ -497,6 +508,7 @@ export function GroupFeedPanel({
   const chooseVideo = async () => {
     try {
       if (photos.length >= 8) throw new Error('A post can contain at most 8 photos and videos.');
+      Ads.expectLeave();
       const result = await launchImageLibrary({ mediaType: 'video', selectionLimit: 1 });
       if (result.didCancel) return;
       if (result.errorMessage) throw new Error('Could not open your videos. Try again.');
@@ -740,18 +752,20 @@ export function GroupFeedPanel({
         </View>
       </Modal>
       {loading && posts.length === 0 ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : null}
-      {posts.map(post => (
-        <PostCard
-          key={post.id}
-          post={post}
-          playingId={playingId}
-          token={token}
-          onLike={like}
-          onComments={openComments}
-          onOpenMenu={post => setMenu({ post, step: 'actions' })}
-          onToggleVideo={mediaId => setPlayingId(current => current === mediaId ? null : mediaId)}
-          burstToken={burst?.id === post.id ? burst.token : 0}
-        />
+      {posts.map((post, index) => (
+        <React.Fragment key={post.id}>
+          <PostCard
+            post={post}
+            playingId={playingId}
+            token={token}
+            onLike={like}
+            onComments={openComments}
+            onOpenMenu={post => setMenu({ post, step: 'actions' })}
+            onToggleVideo={mediaId => setPlayingId(current => current === mediaId ? null : mediaId)}
+            burstToken={burst?.id === post.id ? burst.token : 0}
+          />
+          {feedAdAfter(index) ? <HomeListNativeAd placement="feed" /> : null}
+        </React.Fragment>
       ))}
       {!loading && posts.length === 0 ? (
         <View style={styles.emptyPost}>
@@ -922,16 +936,6 @@ const styles = StyleSheet.create({
   },
   tool: { paddingVertical: hp(1), paddingHorizontal: wp(2) },
   toolText: { color: colors.inkSecondary, fontSize: fontSize(13), fontWeight: '700' },
-  publishRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: wp(4) },
-  postBtn: {
-    minHeight: hp(4.4),
-    paddingHorizontal: wp(5),
-    borderRadius: wp(2),
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  postBtnText: { color: colors.background, fontSize: fontSize(14), fontWeight: '800' },
   pinned: { color: colors.inkSecondary, fontSize: fontSize(12), fontWeight: '700', paddingHorizontal: wp(4) },
   more: { color: colors.inkSecondary, fontSize: fontSize(18), fontWeight: '900', letterSpacing: 1, paddingHorizontal: wp(1) },
   sheetRow: {
@@ -1000,7 +1004,6 @@ const styles = StyleSheet.create({
     paddingVertical: hp(0.7),
     gap: hp(0.2),
   },
-  sectionTitle: { color: colors.text, fontSize: fontSize(15), fontWeight: '800' },
   fieldLabel: { color: colors.text, fontSize: fontSize(13), fontWeight: '800' },
   field: {
     minHeight: hp(5.5),
@@ -1013,7 +1016,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize(14),
     backgroundColor: colors.background,
   },
-  multilineField: { minHeight: hp(10) },
   inlineRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: wp(2) },
   action: {
     minHeight: hp(4.5),
@@ -1035,18 +1037,6 @@ const styles = StyleSheet.create({
   postBody: { color: colors.text, fontSize: fontSize(15), lineHeight: fontSize(21) },
   cardBody: { color: colors.text, fontSize: fontSize(15), lineHeight: fontSize(22), paddingHorizontal: wp(4) },
   caption: { color: colors.textMuted, fontSize: fontSize(10) },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: wp(1.5) },
-  pill: {
-    color: colors.primary,
-    backgroundColor: colors.primaryFaint,
-    overflow: 'hidden',
-    paddingHorizontal: wp(2),
-    paddingVertical: hp(0.4),
-    borderRadius: wp(3),
-    fontSize: fontSize(10),
-    fontWeight: '800',
-    textTransform: 'uppercase',
-  },
   photoStrip: { flexDirection: 'row', gap: wp(2) },
   photoPreview: { width: wp(24), height: wp(24), borderRadius: wp(2), backgroundColor: colors.surfaceMuted },
   fullImage: { width: '100%', height: wp(78), backgroundColor: colors.surfaceMuted },
@@ -1071,11 +1061,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  reactionRow: { flexDirection: 'row', alignItems: 'center', gap: wp(4) },
-  reaction: { flexDirection: 'row', alignItems: 'center', gap: wp(1.5), minHeight: hp(4) },
-  reactionText: { color: colors.primary, fontSize: fontSize(13), fontWeight: '800' },
-  count: { color: colors.text, fontSize: fontSize(13), fontWeight: '700' },
-  error: { color: colors.primary, backgroundColor: colors.primaryFaint, padding: wp(3), borderRadius: wp(2), fontSize: fontSize(12) },
   commentList: { maxHeight: hp(26) },
   comment: { paddingVertical: hp(0.8), gap: hp(0.4), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   commentConfirm: { gap: hp(0.6) },

@@ -19,5 +19,7 @@ module.exports = {
     '^@react-native-firebase/remote-config$': '<rootDir>/__mocks__/firebase-remote-config.js',
     '^@react-native-firebase/messaging$': '<rootDir>/__mocks__/firebase-messaging.js',
     '^@notifee/react-native$': '<rootDir>/__mocks__/notifee.js',
+    '^@react-native-community/netinfo$':
+      '<rootDir>/node_modules/@react-native-community/netinfo/jest/netinfo-mock.js',
   },
 };

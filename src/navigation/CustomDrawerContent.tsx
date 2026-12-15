@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ads, isAdFree, useAdsStore } from '../ads';
 import { checkInAppUpdate } from '../config/checkInAppUpdate';
 import { maybeRequestInAppReview } from '../config/requestInAppReview';
 import { PNGs } from '../assets/images/pngs';
@@ -27,10 +28,19 @@ import {
   QrScanIcon,
   RefreshIcon,
   ShieldIcon,
+  showToast,
   TrashIcon,
 } from '../components/ui';
 
 const SPRING = { friction: 5, tension: 380 } as const;
+
+/**
+ * A full-screen ad or form pauses the app. Started while the drawer is still
+ * sliding shut, it froze the drawer's last frame on screen (seen on a Galaxy
+ * M14): wait for the close animation to finish first.
+ */
+const DRAWER_CLOSE_MS = 400;
+const afterDrawerClosed = (run: () => void) => setTimeout(run, DRAWER_CLOSE_MS);
 
 type InteractiveRowProps = {
   label: string;
@@ -144,9 +154,46 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
   const insets = useSafeAreaInsets();
   const { navigation } = props;
   const clearAllMatches = useMatchStore(s => s.clearAllMatches);
-  const updateUser = useUserStore(s => s.updateUser);
   const resetReviewPromptState = useUserStore(s => s.resetReviewPromptState);
   const { mode, selectMode } = useAppRuntime();
+  // Re-render when ads become ready, the config changes or the ad-free time starts/ends.
+  const adsReady = useAdsStore(s => s.ready);
+  const adFreeUntil = useAdsStore(s => s.adFreeUntil);
+  const adFreeMatch = useAdsStore(s => s.adFreeMatch);
+  const adFree = useAdsStore(isAdFree);
+  const removeAdsMinutes = useAdsStore(s => s.config.removeAdsMinutes);
+  const privacyOptionsRequired = useAdsStore(s => s.privacyOptionsRequired);
+  const showRemoveAds = adsReady && Ads.removeAdsAvailable();
+
+  const onRemoveAds = useCallback(() => {
+    if (adFree && adFreeMatch) {
+      showToast('No ads until your match ends');
+      return;
+    }
+    if (adFree) {
+      const until = new Date(adFreeUntil);
+      showToast(
+        `No ads until ${until.getHours()}:${String(until.getMinutes()).padStart(2, '0')}`,
+      );
+      return;
+    }
+    navigation.closeDrawer();
+    showToast('Loading a short video…');
+    afterDrawerClosed(() => {
+      Ads.removeAdsForAWhile().then(outcome => {
+        if (outcome === 'rewarded') {
+          showToast(`Thanks! No ads for ${removeAdsMinutes} minutes`);
+        } else if (outcome === 'unavailable') {
+          showToast('No video available right now. Try again later.', 'error');
+        }
+      });
+    });
+  }, [adFree, adFreeMatch, adFreeUntil, navigation, removeAdsMinutes]);
+
+  const onAdPrivacy = useCallback(() => {
+    navigation.closeDrawer();
+    afterDrawerClosed(() => void Ads.showPrivacyOptions());
+  }, [navigation]);
 
   const goTerms = useCallback(() => {
     navigation.closeDrawer();
@@ -176,7 +223,7 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
   const onClearAllData = useCallback(() => {
     Alert.alert(
       'Clear all data?',
-      'This removes every saved match and the profile saved in the app. This cannot be undone.',
+      'This removes every saved match and the profile from this phone. This cannot be undone. Matches backed up to your account are not deleted.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -184,7 +231,6 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
           style: 'destructive',
           onPress: () => {
             clearAllMatches();
-            updateUser(null);
             resetReviewPromptState();
             navigation.closeDrawer();
             navigation.navigate('Main', { screen: 'Home' });
@@ -192,7 +238,7 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
         },
       ],
     );
-  }, [clearAllMatches, navigation, resetReviewPromptState, updateUser]);
+  }, [clearAllMatches, navigation, resetReviewPromptState]);
 
   return (
     <DrawerContentScrollView
@@ -301,6 +347,38 @@ export function CustomDrawerContent(props: DrawerContentComponentProps) {
           onPress={onRateApp}
           accessibilityLabel="Rate this app"
         />
+        {showRemoveAds ? (
+          <>
+            <View style={styles.hairline} />
+            <InteractiveRow
+              label={adFree ? 'Ads removed' : `Remove ads for ${removeAdsMinutes} min`}
+              hint={
+                adFree
+                  ? 'Thanks for supporting the app'
+                  : 'Watch one short video, then score ad-free'
+              }
+              icon={<ShieldIcon size={wp(5)} color={colors.primary} />}
+              onPress={onRemoveAds}
+              accessibilityLabel={
+                adFree
+                  ? 'Ads are removed for now'
+                  : `Watch a short video to remove ads for ${removeAdsMinutes} minutes`
+              }
+            />
+          </>
+        ) : null}
+        {privacyOptionsRequired ? (
+          <>
+            <View style={styles.hairline} />
+            <InteractiveRow
+              label="Ad privacy options"
+              hint="Change your ad consent choices"
+              icon={<ShieldIcon size={wp(5)} color={colors.primary} />}
+              onPress={onAdPrivacy}
+              accessibilityLabel="Change ad privacy and consent choices"
+            />
+          </>
+        ) : null}
       </View>
 
       <Text style={styles.sectionHeading}>Data on this device</Text>
@@ -359,11 +437,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     color: colors.primary,
     marginBottom: hp(0.4),
-  },
-  brandTitle: {
-    fontSize: fontSize(22),
-    fontWeight: '800',
-    color: colors.text,
   },
   brandSub: {
     marginTop: hp(0.6),

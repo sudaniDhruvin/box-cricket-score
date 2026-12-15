@@ -19,6 +19,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The server turned the saved login down (expired or revoked): only then sign
+ * the person out. No internet, a timeout or a server error is not a reason.
+ */
+export function isLoginRejected(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 type RequestOptions = {
   method?: string;
   body?: unknown;
@@ -287,16 +295,6 @@ export function exchangeGoogleIdToken(idToken: string): Promise<AuthResult> {
   });
 }
 
-export function getPlayerStatistics(username: string): Promise<{
-  available: boolean;
-  data: CareerStats | null;
-  message?: string;
-}> {
-  return apiRequest(`/players/${encodeURIComponent(username)}/statistics`, {
-    authenticated: false,
-  });
-}
-
 export function getMyStatistics(): Promise<{
   available: boolean;
   data: CareerStats | null;
@@ -404,17 +402,6 @@ export function transferGroupAdmin(groupId: number, userId: number): Promise<{ u
 
 export function joinGroup(groupId: number): Promise<{ status: string }> {
   return apiRequest(`/groups/${groupId}/join-requests`, { method: 'POST', body: {} });
-}
-
-export function acceptGroupInvitation(code: string): Promise<{ groupId: number; name: string }> {
-  return apiRequest(`/group-invitations/${encodeURIComponent(code)}/accept`, { method: 'POST', body: {} });
-}
-
-export function createGroupInvitation(groupId: number, email?: string): Promise<{ invitationCode: string; expiresAt: string }> {
-  return apiRequest(`/groups/${groupId}/invitations`, {
-    method: 'POST',
-    body: email ? { email } : {},
-  });
 }
 
 export function listGroupMembers(groupId: number): Promise<GroupMember[]> {

@@ -1,14 +1,14 @@
 import type { StateCreator } from 'zustand';
 import { createPersistStore } from './persist-wrapper';
-
-export type User = Record<string, unknown> | null;
+import type { AppMode } from '../navigation/AppRuntimeContext';
 
 export interface UserState {
-  user: User;
   hasCompletedOnboarding: boolean;
+  /** The mode chosen last time; null shows the mode picker. */
+  appMode: AppMode | null;
+  setAppMode: (mode: AppMode | null) => void;
   completedMatchesForReview: number;
   lastInAppReviewPromptAt: number | null;
-  updateUser: (user: User) => void;
   completeOnboarding: () => void;
   setCompletedMatchesForReview: (count: number) => void;
   markInAppReviewPrompted: () => void;
@@ -16,11 +16,11 @@ export interface UserState {
 }
 
 const createUserState: StateCreator<UserState> = set => ({
-  user: null,
   hasCompletedOnboarding: false,
+  appMode: null,
+  setAppMode: appMode => set({ appMode }),
   completedMatchesForReview: 0,
   lastInAppReviewPromptAt: null,
-  updateUser: user => set({ user }),
   completeOnboarding: () => set({ hasCompletedOnboarding: true }),
   setCompletedMatchesForReview: completedMatchesForReview =>
     set({ completedMatchesForReview }),
