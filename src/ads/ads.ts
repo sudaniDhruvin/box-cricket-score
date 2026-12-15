@@ -76,6 +76,8 @@ const DEVELOPER_TEST_DEVICES = [
   // Galaxy M14 (SM-M146B). The ID depends on the signing key, so each build type has its own.
   '11351052A30F8303752A9B8D22CBD278', // debug build
   'FC1EB5AD7DF1A1D79212BBC9DB2FC412', // release build
+  // Realme RMX2117.
+  'E91BBA34CE46B59BC645539D7D89D82A', // release build
 ];
 
 /** Screens where coming back to the app never gets the return interstitial. */
