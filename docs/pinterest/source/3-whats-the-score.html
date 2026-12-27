@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="stage.css"><style>
+.h{top:84px;font-size:104px}
+.phone{left:260px;top:390px;width:480px;height:980px;border-radius:78px;padding:14px}
+.scr{border-radius:66px}
+#s1,#s2{position:absolute;inset:0;padding:96px 30px 0}
+#s1 .top{background:#1573EA;color:#fff;border-radius:34px;padding:26px 26px 30px;text-align:left}
+#s1 small{font-size:24px;font-weight:500;opacity:.85}#s1 b{display:block;font-size:84px;font-weight:800;letter-spacing:-3px;line-height:1.05}
+#s1 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:30px}
+#s1 .pad div{height:96px;border-radius:24px;background:#fff;display:grid;place-items:center;font-size:40px;font-weight:700;box-shadow:0 3px 8px rgba(13,34,64,.1)}
+#s2{background:#fff;opacity:0}
+#s1 .ov{margin-top:30px;text-align:left}#s1 .ov small{font-size:24px;font-weight:600;color:#4A6380}#s1 .ov div{display:flex;gap:10px;margin-top:12px}#s1 .ov .ball{width:62px;height:62px;font-size:28px;box-shadow:0 3px 8px rgba(13,34,64,.15);border:2px solid #E3E9F3}
+#s2 small{display:block;font-size:32px;font-weight:700;margin-top:10px}#s2 p{font-size:24px;color:#4A6380;margin-top:10px;line-height:1.35}
+#qr{width:330px;height:330px;margin:34px auto 0;border-radius:24px;padding:18px;background:#fff;border:3px solid #E3E9F3}
+#qr div{width:100%;height:100%;display:grid;grid-template-columns:repeat(21,1fr)}
+#qr i{display:block}#qr i.k{background:#0D2240}
+#watch{display:inline-flex;align-items:center;gap:10px;margin-top:30px;padding:14px 26px;border-radius:99px;background:#E7F0FD;color:#1573EA;font-size:28px;font-weight:700}
+#watch svg{font-size:32px}
+.bub{position:absolute;background:#fff;color:#0D2240;font-size:42px;font-weight:700;letter-spacing:-1px;padding:24px 34px 28px;border-radius:44px;box-shadow:0 20px 50px rgba(0,0,0,.45);white-space:nowrap;z-index:20}
+.bub.l{border-bottom-left-radius:10px;transform-origin:0 100%}.bub.r{border-bottom-right-radius:10px;transform-origin:100% 100%}
+.bub.y{background:#FFD23F}
+#t1{position:absolute;left:0;right:0;top:1150px;font-size:68px;font-weight:700;letter-spacing:-2px;text-shadow:0 3px 18px rgba(0,0,0,.7);z-index:30}
+#t2{position:absolute;left:0;right:0;top:1236px;font-size:38px;font-weight:500;text-shadow:0 2px 12px rgba(0,0,0,.7);z-index:30}
+#fade{background:linear-gradient(rgba(3,11,28,0) 66%,rgba(3,11,28,.95) 82%);z-index:25}
+</style></head><body><div class="ground"></div>
+<div class="h" id="h">Everyone asks<br>the scorer.</div>
+<div class="phone" id="ph"><div class="scr">
+ <div id="s1"><div class="top"><small>Warriors · 5.2 ov</small><b>52/3</b></div><div class="pad"><div>0</div><div>1</div><div>2</div><div>3</div><div style="background:#1573EA;color:#fff">4</div><div style="background:#FFD23F">6</div><div style="color:#F59E0B">Wd</div><div style="color:#F59E0B">Nb</div><div style="color:#E5383B">W</div></div><div class="ov"><small>This over</small><div><span class="ball">1</span><span class="ball b4">4</span><span class="ball">0</span><span class="ball bw">W</span></div></div></div>
+ <div id="s2"><small>Share live score</small><p>Same Wi-Fi or hotspot.<br>They scan, then watch live.</p><div id="qr"><div id="qrg"></div></div><div id="watch" data-i="eye">&nbsp;6 watching</div></div>
+</div></div>
+<div class="f" id="fade"></div>
+<div id="t1">Let them scan and watch live</div><div id="t2">Every ball shows up on their phone</div>
+<div class="brand"></div><script src="stage.js"></script><script>
+const DUR=11;
+const B=[['What’s the score?','l',40,430],['How many to win??','r',960,560],['Who’s on strike?','l',30,800],['Kitna hua bhai?','r',970,910],['WHAT’S THE SCORE?','l y',60,1010],['Overs left?','r',950,1100]];
+const bs=B.map(([txt,c,x,y])=>{const e=document.createElement('div');e.className='bub '+c;e.textContent=txt;e.style.top=y-110+'px';c[0]==='l'?e.style.left=x+'px':e.style.right=1000-x+'px';document.body.append(e);return e});
+// A drawn code pattern with the three finder squares; it is decoration, not a working code.
+let r=7;const g=[];for(let y=0;y<21;y++)for(let x=0;x<21;x++){const f=(a,b)=>x>=a&&x<a+7&&y>=b&&y<b+7,inF=f(0,0)||f(14,0)||f(0,14);let k;
+ if(inF){const lx=x%7===x?x:x-14,ly=y<7?y:y-14,cx=x>=14?x-14:x,cy=y>=14?y-14:y;k=cx===0||cx===6||cy===0||cy===6||(cx>=2&&cx<=4&&cy>=2&&cy<=4)}else{r=(r*1103515245+12345)%2147483648;k=(r>>16)%100<46}
+ g.push(`<i class="${k?'k':''}"></i>`)}qrg.innerHTML=g.join('');
+function draw(t){if(STILL)t=3.9;
+ show(h,t,.1);pop(ph,t,0);
+ bs.forEach((e,i)=>{pop(e,t,.7+i*.42);if(!STILL)e.style.opacity*=1-pr(t,5.6+i*.12,5.9+i*.12)});
+ const s=pr(t,5.6,6.1);s2.style.opacity=s;s1.style.opacity=1-s;
+ ph.style.transform+=` translateY(${mix(0,-30,io(s))}px)`;
+ show(t1,t,6.6);show(t2,t,6.9);fade.style.opacity=pr(t,6.2,6.6);
+ watch.style.opacity=pr(t,7.6,7.9);watch.lastChild.textContent=' '+Math.max(1,Math.round(mix(1,6,pr(t,7.8,9.4))))+' watching';
+ if(STILL){t1.style.opacity=t2.style.opacity=fade.style.opacity=1;t1.style.transform=t2.style.transform='none'}}
+</script></body></html>

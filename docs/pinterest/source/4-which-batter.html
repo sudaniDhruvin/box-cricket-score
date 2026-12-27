@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="stage.css"><style>
+.h{top:90px;font-size:110px}
+.card{position:absolute;left:170px;top:400px;width:660px;height:760px;border-radius:60px;padding:60px 50px;text-align:left;box-shadow:0 40px 90px rgba(0,0,0,.5);transform-origin:50% 120%;overflow:hidden}
+.card em{display:inline-grid;place-items:center;width:96px;height:96px;border-radius:30px;background:rgba(255,255,255,.22);font-style:normal;font-size:54px;font-weight:800}
+.card b{display:block;font-size:100px;font-weight:800;letter-spacing:-4px;line-height:.98;margin-top:44px}
+.card p{font-size:40px;font-weight:500;line-height:1.3;margin-top:26px;opacity:.9}
+.card .big{position:absolute;left:50px;bottom:50px;font-size:64px;font-weight:800;letter-spacing:-2px}
+.c0{background:linear-gradient(150deg,#1E86FF,#0B4FB8)}.c1{background:linear-gradient(150deg,#16305C,#081A3A);border:3px solid rgba(255,255,255,.18)}.c2{background:linear-gradient(150deg,#FFE06B,#FFC21A);color:#0D2240}.c3{background:linear-gradient(150deg,#F25557,#B9262A)}
+.c2 em{background:rgba(13,34,64,.12)}
+#grid .card{position:absolute;width:440px;height:400px;padding:38px 34px;border-radius:44px;transform:none}
+#grid .card em{width:76px;height:76px;font-size:42px;border-radius:24px}#grid .card b{font-size:56px;letter-spacing:-2.5px;margin-top:26px;white-space:nowrap}#grid .card p{font-size:30px;margin-top:14px}#grid .card .big{left:34px;bottom:30px;font-size:44px}
+#ask{position:absolute;left:0;right:0;top:1280px;font-size:44px;font-weight:600;color:#FFD23F;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+#stats{position:absolute;left:110px;right:110px;top:420px;border-radius:56px;padding:46px 44px 50px;background:#fff;color:#0D2240;box-shadow:0 50px 110px rgba(0,0,0,.6);text-align:left}
+#stats small{font-size:30px;font-weight:600;color:#4A6380}#stats h3{font-size:64px;font-weight:800;letter-spacing:-2px;margin-top:4px}
+#stats .g{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:30px}
+#stats .g div{background:#F1F5FB;border-radius:28px;padding:26px 28px}#stats .g b{display:block;font-size:66px;font-weight:800;letter-spacing:-2px}#stats .g span{font-size:28px;font-weight:600;color:#4A6380}
+#t1{position:absolute;left:0;right:0;top:1180px;font-size:60px;font-weight:700;letter-spacing:-2px}
+#t2{position:absolute;left:0;right:0;top:1258px;font-size:38px;font-weight:500}
+</style></head><body><div class="ground"></div>
+<div class="h" id="h">Which batter<br>are you?</div>
+<div id="deck"></div><div id="grid"></div><div class="dot" id="dot"></div>
+<div id="ask">Comment A, B, C or D</div>
+<div id="stats"><small>Batting · all matches</small><h3>Your real stats</h3><div class="g"><div><b>214</b><span>Runs</span></div><div><b>156.2</b><span>Strike rate</span></div><div><b>21</b><span>Fours</span></div><div><b>14</b><span>Sixes</span></div></div></div>
+<div id="t1">Find out in Crick Shots</div><div id="t2">Every run you score, saved match by match</div>
+<div class="brand"></div><script src="stage.js"></script><script>
+const DUR=12,C=[['A','The Slogger','Six, six, out.','6 6 W'],['B','The Wall','Blocks everything.<br>Bowlers cry.','4 off 19'],['C','The Runner','Every ball<br>is a two.','2 2 2 2'],['D','The Appealer','“That was<br>NOT out!”','0 (1)']];
+const mk=(p,[l,n,d,s],i)=>{const e=document.createElement('div');e.className='card c'+i;e.innerHTML=`<em>${l}</em><b>${n}</b><p>${d}</p><div class="big">${s}</div>`;p.append(e);return e};
+const cards=C.map((c,i)=>mk(deck,c,i)).reverse();cards.reverse().forEach((e,i)=>e.style.zIndex=10-i);
+const G=STILL?C.map((c,i)=>{const e=mk(grid,c,i);e.style.left=(i%2?520:40)+'px';e.style.top=(i<2?360:790)+'px';return e}):[];
+const SW=[1.5,3.1,4.7,6.3];
+function draw(t){
+ if(STILL){deck.style.display='none';[stats,t1,t2,dot].forEach(e=>e.style.opacity=0);show(h,1,0);ask.style.opacity=1;ask.style.top='1240px';h.style.top='70px';return}
+ show(h,t,.1,7.6);ask.style.opacity=0;
+ cards.forEach((e,i)=>{const k=io(pr(t,SW[i],SW[i]+.5)),dir=i%2?-1:1,depth=Math.max(0,i-SW.filter(s=>t>s+.25).length);
+  e.style.opacity=(t>SW[i]+.5?0:1)*clamp(pr(t,.2+i*.12,.5+i*.12)*3);e.style.transform=`translate(${dir*k*1100}px,${depth*26+k*60}px) rotate(${dir*k*28+depth*(i%2?-2.5:2.5)}deg) scale(${1-depth*.04})`});
+ let act=0,k=0;SW.forEach(s=>{if(t>s-.25&&t<s+.55){act=Math.min(pr(t,s-.25,s-.08),1-pr(t,s+.4,s+.55));k=io(pr(t,s,s+.5))}});
+ const i=SW.findIndex(s=>t>s-.25&&t<s+.55),dir=i%2?-1:1;dot.style.opacity=act;dot.style.left=500+dir*k*360+'px';dot.style.top=900+'px';
+ const e=pr(t,7.2,7.7);stats.style.opacity=clamp(e*3);stats.style.transform=`translateY(${mix(500,0,back(e))}px)`;
+ show(t1,t,7.9);show(t2,t,8.2)}
+</script></body></html>

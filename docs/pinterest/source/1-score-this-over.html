@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="stage.css"><style>
+.h{top:96px}
+.sub{top:350px}
+#board{position:absolute;left:46px;right:46px;top:470px;border-radius:56px;padding:40px 30px 50px}
+#board small{display:block;font-size:30px;font-weight:600;letter-spacing:4px;text-transform:uppercase;opacity:.75;margin-bottom:34px}
+#balls{display:flex;justify-content:center;gap:12px}
+#balls .ball{width:114px;height:114px}
+#timer{position:absolute;left:50%;top:880px;width:230px;height:230px;margin-left:-115px}
+#timer svg{position:absolute;inset:0;transform:rotate(-90deg)}
+#timer b{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;font-weight:800;color:#0D2240}
+#ans{position:absolute;left:70px;right:70px;top:800px;border-radius:60px;padding:50px 40px 56px;background:#fff;color:#0D2240;box-shadow:0 50px 110px rgba(0,0,0,.6)}
+#ans b{display:block;font-size:150px;font-weight:800;letter-spacing:-6px;line-height:1}
+#ans em{display:block;font-style:normal;font-size:40px;font-weight:600;color:#1573EA;margin-top:4px}
+#ans span{display:block;font-size:36px;font-weight:500;color:#4A6380;margin-top:24px;line-height:1.3}
+#ask{position:absolute;left:0;right:0;top:1180px;font-size:44px;font-weight:600;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+#cta{position:absolute;left:0;right:0;top:1262px;font-size:40px;font-weight:600;color:#FFD23F}
+</style></head><body><div class="ground"></div>
+<div class="h" id="h">Can you score<br>this over?</div><div class="sub" id="sub">Count every ball</div>
+<div id="board" class="glass"><small>The over</small><div id="balls"></div></div>
+<div id="timer"><svg viewBox="0 0 230 230"><circle cx="115" cy="115" r="105" fill="#fff"/><circle cx="115" cy="115" r="105" fill="none" stroke="#1573EA" stroke-width="16" id="ring" stroke-dasharray="660" stroke-linecap="round"/></svg><b id="num">5</b></div>
+<div id="ans"><b>15/1</b><em>Did you count the wide?</em><span>A wide is 1 run, and the ball<br>is bowled again.</span></div>
+<div id="ask">Comment your answer before you check</div>
+<div id="cta">Crick Shots counts every extra for you</div>
+<div class="brand"></div><script src="stage.js"></script><script>
+const DUR=13.5,BALLS=[['4','b4'],['Wd','bx'],['1',''],['6','b6'],['W','bw'],['2',''],['1','']],T0=.9,STEP=.48,TS=4.6,TE=9.6;
+const els=BALLS.map(([v,c])=>{const e=document.createElement('div');e.className='ball '+c;e.textContent=v;balls.append(e);return e});
+function draw(t){if(STILL)t=TS+.01;
+ show(h,t,0);show(sub,t,.35,TE+.1);show(board,t,.25);
+ els.forEach((e,i)=>pop(e,t,T0+i*STEP));
+ const k=pr(t,TS,TE),n=Math.min(5,Math.ceil(5-k*5+1e-9));num.textContent=t<TS?5:Math.max(n,0);ring.style.strokeDashoffset=660*k;
+ pop(timer,t,TS-.35);timer.style.opacity*=1-pr(t,TE,TE+.25);
+ const a=pr(t,TE+.1,TE+.6);ans.style.opacity=clamp(a*3);ans.style.transform=`translateY(${mix(420,0,back(a))}px)`;
+ STILL?show(ask,1,0):(ask.style.opacity=0);show(cta,t,TE+1.3);if(STILL)cta.style.opacity=0}
+</script></body></html>

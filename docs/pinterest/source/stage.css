@@ -1,0 +1,35 @@
+@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&family=Caveat:wght@600;700&display=block');
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1000px;height:1500px;overflow:hidden;background:#030B1C}
+body{font-family:Rubik,sans-serif;color:#fff;position:relative;text-align:center}
+.f{position:absolute;inset:0}
+svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;display:block}
+.h{position:absolute;left:40px;right:40px;top:84px;font-size:116px;font-weight:700;letter-spacing:-4px;line-height:1;text-shadow:0 4px 30px rgba(0,0,0,.45)}
+.sub{position:absolute;left:0;right:0;font-size:46px;font-weight:600;color:#FFD23F;letter-spacing:-.5px;text-shadow:0 2px 16px rgba(0,0,0,.5)}
+.brand{position:absolute;left:0;right:0;bottom:44px;display:flex;justify-content:center;align-items:center;gap:16px;font-size:31px;font-weight:500;text-shadow:0 2px 12px rgba(0,0,0,.5);z-index:50}
+.brand img{width:66px;height:66px;border-radius:19px;box-shadow:0 8px 22px rgba(0,0,0,.4)}
+.brand b{font-size:42px;font-weight:700;letter-spacing:-.8px}.brand i{width:6px;height:6px;border-radius:9px;background:#fff;opacity:.5}
+.glass{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.22);backdrop-filter:blur(26px) saturate(1.3)}
+.dot{position:absolute;width:104px;height:104px;margin:-52px 0 0 -52px;border-radius:99px;background:rgba(255,255,255,.42);border:4px solid rgba(255,255,255,.9);box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:40}
+
+/* Floodlit box-cricket ground, drawn: night sky, two light towers, the cage net and striped turf. */
+.ground{position:absolute;inset:0;overflow:hidden;background:linear-gradient(#020817 0%,#06173A 46%,#0B2550 60%)}
+.ground .glow{position:absolute;width:900px;height:900px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,250,225,.42),rgba(190,215,255,.13) 45%,transparent)}
+.ground .lamp{position:absolute;width:150px;height:64px;border-radius:10px;padding:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#1B2333;box-shadow:0 0 70px 30px rgba(255,248,220,.5)}
+.ground .lamp i{border-radius:5px;background:#FFFBEA;box-shadow:0 0 14px #fff}
+.ground .pole{position:absolute;width:12px;background:linear-gradient(#2A3448,#111827)}
+.ground .beam{position:absolute;top:60px;width:620px;height:1100px;background:linear-gradient(rgba(255,250,230,.16),rgba(255,250,230,0) 85%);filter:blur(10px)}
+.ground .net{position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.075) 0 2px,transparent 2px 46px),repeating-linear-gradient(-45deg,rgba(255,255,255,.075) 0 2px,transparent 2px 46px);-webkit-mask:linear-gradient(transparent 4%,#000 22%,#000 60%,transparent 74%)}
+.ground .turfw{position:absolute;left:-400px;right:-400px;top:58%;height:1300px;perspective:900px;perspective-origin:50% 0}
+.ground .turf{position:absolute;inset:0;transform-origin:50% 0;transform:rotateX(58deg);background:repeating-linear-gradient(90deg,#17823F 0 150px,#1C9447 150px 300px)}
+.ground .turf:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(rgba(8,28,64,.95),rgba(8,28,64,.35) 14%,transparent 30%)}
+.ground .turf:after{content:"";position:absolute;left:50%;top:0;width:340px;margin-left:-170px;height:100%;background:#2BA556;border-left:8px solid rgba(255,255,255,.85);border-right:8px solid rgba(255,255,255,.85)}
+.ground .haze{position:absolute;left:0;right:0;top:calc(58% - 80px);height:160px;background:linear-gradient(transparent,rgba(14,42,88,.92) 50%,transparent);filter:blur(6px)}
+.ground .shade{position:absolute;inset:0;background:linear-gradient(transparent 53%,rgba(170,205,255,.16) 58%,transparent 63%),linear-gradient(transparent 55%,rgba(2,8,23,.25) 66%,rgba(2,8,23,.86) 100%),radial-gradient(120% 70% at 50% 40%,transparent 50%,rgba(2,8,23,.6))}
+
+/* The phone and the Crick Shots screens inside it. */
+.phone{position:absolute;width:560px;height:1140px;border-radius:88px;background:#0B0D13;padding:16px;box-shadow:0 60px 120px rgba(0,0,0,.6),0 0 0 4px #3B4252 inset,0 0 0 2px rgba(255,255,255,.12)}
+.scr{position:relative;height:100%;border-radius:74px;overflow:hidden;background:#F3F6FB;color:#0D2240}
+.scr:after{content:"";position:absolute;left:50%;top:22px;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:#0B0D13;z-index:9}
+.ball{display:inline-grid;place-items:center;width:112px;height:112px;border-radius:99px;font-size:50px;font-weight:700;letter-spacing:-1px;background:#fff;color:#0D2240;box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.ball.b4{background:#1573EA;color:#fff}.ball.b6{background:#FFD23F;color:#0D2240}.ball.bw{background:#E5383B;color:#fff}.ball.bx{background:#F59E0B;color:#fff;font-size:42px}
