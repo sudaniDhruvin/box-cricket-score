@@ -33,6 +33,7 @@ import { startAutoSync } from '../api/autoSync';
 import { isProfileComplete } from '../social/labels';
 import { ModeSelectionScreen } from '../screens/ModeSelectionScreen';
 import { StatsDashboardScreen } from '../screens/StatsDashboardScreen';
+import { modeToOpen } from '../config/statsMode';
 import { useUserStore } from '../store/useUserStore';
 import { getAccessToken } from '../api/session';
 import { colors } from '../theme/colors';
@@ -85,7 +86,7 @@ function QuickModeNavigator() {
         overlayColor: 'rgba(0,0,0,0.45)',
         swipeEnabled: true,
         swipeEdgeWidth: 56,
-        drawerStyle: { width: wp(86) },
+        drawerStyle: { width: wp(78) },
       }}
     >
       <Drawer.Screen
@@ -107,7 +108,7 @@ function StatsMatchesNavigator() {
         overlayColor: 'rgba(0,0,0,0.45)',
         swipeEnabled: true,
         swipeEdgeWidth: 56,
-        drawerStyle: { width: wp(86) },
+        drawerStyle: { width: wp(78) },
       }}
     >
       <Drawer.Screen name="Main" component={MainStackNavigator} options={{ title: 'Matches' }} />
@@ -262,7 +263,8 @@ const trackRoute = () => Ads.setRoute(navigationRef.getCurrentRoute()?.name);
 const RootNavigator = () => {
   const hasCompletedOnboarding = useUserStore(s => s.hasCompletedOnboarding);
   // Remembered between launches; "Change app mode" in the menu sets it back to null.
-  const mode = useUserStore(s => s.appMode);
+  // A saved Stats Mode choice also shows the picker while that mode is unavailable.
+  const mode = modeToOpen(useUserStore(s => s.appMode));
   const selectMode = useUserStore(s => s.setAppMode);
   const [authenticated, setAuthenticated] = useState(() => Boolean(getAccessToken()));
 

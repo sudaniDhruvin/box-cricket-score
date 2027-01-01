@@ -1,11 +1,14 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Delivery } from '../types/match';
+import { colors } from '../theme/colors';
 import { getPelletStyle } from '../theme/pelletColors';
 
 interface PelletProps {
   ball: Delivery;
   size?: number;
+  /** On the dark blue score card, where the usual dark blue no-balls and byes disappear. */
+  onDark?: boolean;
 }
 
 function darken(hex: string): string {
@@ -42,9 +45,17 @@ function borderStyleFor(ball: Delivery, bg: string) {
 export const Pellet = React.memo(function PelletView({
   ball,
   size = 32,
+  onDark = false,
 }: PelletProps) {
-  const { bg, fg, label, a11yLabel } = getPelletStyle(ball);
-  const border = borderStyleFor(ball, bg);
+  const { label, a11yLabel, ...tone } = getPelletStyle(ball);
+  const lighten =
+    onDark && (ball.type === 'no-ball' || ball.type === 'bye' || ball.type === 'leg-bye');
+  const bg = lighten ? colors.background : tone.bg;
+  const fg = lighten ? colors.primary : tone.fg;
+  const border = {
+    ...borderStyleFor(ball, bg),
+    ...(lighten ? { borderColor: colors.accent } : {}),
+  };
 
   return (
     <View

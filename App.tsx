@@ -14,7 +14,7 @@ import RootNavigator from './src/navigation';
 /**
  * Opening the app, like Foldr.
  *
- * **A fresh start.** When an interstitial may follow, the splash stays up
+ * **A fresh start.** When an App Open ad may follow, the splash stays up
  * with a count to 100% while it loads (at most launchInterWaitMs), the ad
  * shows over the splash, and the app appears when the ad is closed. With no
  * ad in time the count ends and the app opens; with none possible (ads off,
@@ -23,7 +23,7 @@ import RootNavigator from './src/navigation';
  *
  * **Coming back.** When the person leaves the app (Home, another app, the
  * screen off) and a return ad is possible, the splash goes over the app right
- * then, so the return opens on it, and the same count and interstitial
+ * then, so the return opens on it, and the same count and App Open ad
  * follow. Not when the app itself sent them away (photo picker, permission,
  * Google sign-in, review, update, an ad), and never on scoring / spectating
  * screens: see Ads.returnAdPossible.
@@ -57,12 +57,12 @@ const App = () => {
     busy.current = false;
   }, []);
 
-  /** The count and the interstitial over the splash; resolves when it is all over. */
+  /** The count and the App Open ad over the splash; resolves when it is all over. */
   const runAd = useCallback(
     async (kind: 'launch' | 'return') => {
       count.start(Ads.launchWaitMs);
       try {
-        await Ads.showLaunchInterstitial(count.finish, kind);
+        await Ads.showLaunchAd(count.finish, kind);
       } catch (e: unknown) {
         console.error(`${kind} ad failed`, e);
       }

@@ -1,4 +1,5 @@
 import type { Delivery } from '../types/match';
+import { isRetirement } from '../utils/deliveryScoring';
 
 export const PELLET_COLORS = {
   dot: { bg: '#EAF2FC', fg: '#074089' },
@@ -56,6 +57,9 @@ function penaltyRuns(ball: Delivery): number | undefined {
 export function getPelletStyle(ball: Delivery): PelletStyle {
   switch (ball.type) {
     case 'wicket':
+      if (isRetirement(ball)) {
+        return { ...PELLET_COLORS.dot, label: 'Ret', a11yLabel: 'Retired hurt' };
+      }
       return { ...PELLET_COLORS.wicket, label: 'W', a11yLabel: 'Wicket' };
     case 'no-ball': {
       const label = extraRunsLabel('Nb', ball.noBallRuns);
@@ -74,10 +78,11 @@ export function getPelletStyle(ball: Delivery): PelletStyle {
     case 'bye':
     case 'leg-bye': {
       const legBye = isLegBye(ball);
+      const runs = ball.byeRuns ?? 1;
       return {
         ...PELLET_COLORS.bye,
-        label: legBye ? 'Lb' : 'B',
-        a11yLabel: legBye ? 'Leg bye' : 'Bye',
+        label: `${legBye ? 'Lb' : 'B'}${runs > 1 ? runs : ''}`,
+        a11yLabel: `${legBye ? 'Leg bye' : 'Bye'}${runs > 1 ? `, ${runCountLabel(runs)}` : ''}`,
       };
     }
     case 'penalty': {

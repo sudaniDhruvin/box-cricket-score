@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand';
 import type { MatchSummary } from '../types/match';
 import { createPersistStore } from './persist-wrapper';
+import { forgetBalls } from './undoHistory';
 
 export interface MatchListState {
   matches: MatchSummary[];
@@ -74,15 +75,21 @@ const createMatchListState: StateCreator<MatchListState> = set => ({
         };
       }),
     })),
-  removeMatch: id =>
+  removeMatch: id => {
+    forgetBalls(id);
     set(state => ({
       matches: state.matches.filter(m => m.id !== id),
       cloudDeletions: addCloudDeletion(state.cloudDeletions, state.matches.find(m => m.id === id)),
-    })),
+    }));
+  },
   // Clears this phone only. Matches backed up to an account stay in the
   // cloud (and come back on the next sync); deleting one match on purpose
   // (removeMatch) still deletes it from the cloud.
-  clearAllMatches: () => set({ matches: [] }),
+  clearAllMatches: () =>
+    set(state => {
+      state.matches.forEach(m => forgetBalls(m.id));
+      return { matches: [] };
+    }),
   markMatchSynced: (id, ownerId, clientId, revision, updatedAt, sentUpdatedAt) =>
     set(state => ({
       matches: state.matches.map(match => {

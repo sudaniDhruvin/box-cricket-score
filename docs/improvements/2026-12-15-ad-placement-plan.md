@@ -51,7 +51,7 @@ Rule of thumb used throughout:
 
 ## 3. Limits (keep as they are)
 
-- One full-screen ad at a time; at least `fullScreenGapSec` = 180 s between them (the launch /
+- One full-screen ad at a time; at least `fullScreenGapSec` = 60 s between them (the launch /
   return ad ignores the gap but starts it).
 - `interstitialPerDay` = 6 for placement interstitials.
 - No-fill backoff per format (already in `AdPacing`) — protects the match rate.
@@ -98,3 +98,17 @@ All of §1–§2 except creating the rewarded unit (needs the AdMob console):
 
 If the console's `ads` JSON sets `interPlacements` or `nativeScreens` itself, those values win
 over these defaults: update them there too.
+
+## Changed (2026-12-27)
+
+These replace what is said above:
+
+- **App start and return:** an App Open ad (`appOpenId`, switch `isAppOpen`) instead of the
+  interstitial, which AdMob does not allow there. It now waits `fullScreenGapSec` after any other
+  full-screen ad (now 60 s by default), at start too, checked when the person comes back. `isOpenApp` is no longer read; set it to `false` for 2.1.0.
+- **Interstitial loading:** requested in the last over, at the last wicket, or with 10 or fewer runs
+  to get, not when scoring opens.
+- **Live spectator:** the sticky banner only, no native ad.
+- **Native ads:** one request at a time for all spots; unseen ads are kept for the next spot. On
+  onboarding and match details a banner stands in when no native ad comes (`nativeBackupScreens`,
+  `nativeBackupId`, `nativeWaitMs`).

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeAd, NativeAdEventType } from 'react-native-google-mobile-ads';
-import type { NativePlacement } from './adConfig';
+import { nativeBackupOn, type NativePlacement } from './adConfig';
 import { Ads } from './ads';
 import { isAdFree, useAdsStore } from './adsStore';
+import { NativePool } from './nativePool';
 
 /**
  * The master switches as screens read them: false while ads are off for
@@ -18,7 +19,7 @@ export function useAdFlags() {
       isAds: on,
       isHomeBanner: on && config.isHomeBanner,
       isBanner: on && config.isBanner,
-      isOpenApp: on && config.isOpenApp,
+      isAppOpen: on && config.isAppOpen,
       isInter: on && config.isInter,
       isNative: on && config.isNative,
     };
@@ -34,88 +35,120 @@ function useAdTriggers() {
   return { ready, resumes, adFree };
 }
 
+/** Native ads somebody has seen: not to be shown again in another slot. */
+const seenAds = new WeakSet<NativeAd>();
+
+const nativePool = new NativePool<NativeAd>({
+  load: async unit => {
+    const ad = await NativeAd.createForAdRequest(unit);
+    ad.addAdEventListener(NativeAdEventType.IMPRESSION, () => seenAds.add(ad));
+    ad.addAdEventListener(NativeAdEventType.CLICKED, () => Ads.noteAdClicked());
+    return ad;
+  },
+  mayRequest: () => Ads.mayRequest('native'),
+  report: error => Ads.report('native', error),
+});
+
 export type NativeAdState = {
   nativeAd: NativeAd | null;
-  /** Nothing will show here (off, waiting after a no-fill, or the request failed). */
+  /** This spot may show an ad in this run (it may still find none). */
+  enabled: boolean;
+  /** No native ad will show here (off, waiting after a no-fill, or the request failed). */
   failed: boolean;
+  /** Show a banner here instead: no native ad came, or not in time (`nativeBackupScreens`). */
+  backup: boolean;
   /** Fetch a fresh ad (e.g. after the over-complete sheet closed). */
   loadNext: () => void;
 };
 
 /**
- * One native ad for `placement`. One request when the slot appears; when
- * AdMob has no ad the slot closes and stays closed until the pacing wait is
- * over and the app comes back to the front. Destroyed on unmount.
+ * One native ad for `placement`, from the shared {@link NativePool}. When
+ * AdMob has no ad the slot closes, or turns to its backup banner, and stays
+ * so until the pacing wait is over and the app comes back to the front. An ad
+ * that comes too late is kept for the next slot.
  */
 export function useNativeAd(placement: NativePlacement): NativeAdState {
   const { ready, resumes, adFree } = useAdTriggers();
   const config = useAdsStore(s => s.config);
   const off = useAdsStore(s => s.off);
   const enabled = !off && !adFree && Ads.nativeOn(placement);
+  const hasBackup = enabled && nativeBackupOn(config, placement);
   const [nativeAd, setNativeAd] = useState<NativeAd | null>(null);
   const [failed, setFailed] = useState(false);
+  const [backup, setBackup] = useState(false);
   const [generation, setGeneration] = useState(0);
-  const adRef = useRef<NativeAd | null>(null);
+  const adRef = useRef<{ ad: NativeAd; unit: string } | null>(null);
+
+  const release = useCallback(() => {
+    const held = adRef.current;
+    adRef.current = null;
+    if (held) {
+      nativePool.giveBack(held.ad, held.unit, seenAds.has(held.ad));
+    }
+  }, []);
 
   useEffect(() => {
     if (!enabled) {
-      adRef.current?.destroy();
-      adRef.current = null;
+      release();
       setNativeAd(null);
       setFailed(true);
+      setBackup(false);
       return;
     }
-    if (adRef.current) {
+    // The backup banner stays once it has the slot: no swapping under a finger.
+    if (adRef.current || (backup && hasBackup)) {
       return;
     }
-    if (!ready || !Ads.mayRequest('native')) {
-      // Not yet, or waiting after a no-fill: keep the slot closed.
+    setBackup(false);
+    if (!ready) {
       setFailed(true);
       return;
     }
-    let cancelled = false;
     setFailed(false);
-    NativeAd.createForAdRequest(Ads.nativeUnit())
-      .then(ad => {
-        Ads.report('native');
-        if (cancelled) {
-          ad.destroy();
-          return;
-        }
-        ad.addAdEventListener(NativeAdEventType.CLICKED, () =>
-          Ads.noteAdClicked(),
-        );
-        adRef.current = ad;
-        setNativeAd(ad);
-      })
-      .catch(error => {
-        Ads.report('native', error);
-        if (!cancelled) {
-          setFailed(true);
-        }
-      });
-    return () => {
-      cancelled = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const giveUp = () => {
+      clearTimeout(timer);
+      setFailed(true);
+      setBackup(hasBackup);
     };
-  }, [enabled, ready, resumes, generation, config.nativeId]);
+    const unit = Ads.nativeUnit();
+    const cancel = nativePool.take(
+      unit,
+      ad => {
+        clearTimeout(timer);
+        adRef.current = { ad, unit };
+        setNativeAd(ad);
+      },
+      giveUp,
+    );
+    if (hasBackup && !adRef.current) {
+      timer = setTimeout(() => {
+        cancel();
+        giveUp();
+      }, config.nativeWaitMs);
+    }
+    return () => {
+      clearTimeout(timer);
+      cancel();
+    };
+    // `backup` is only read: turning to the banner must not ask again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, hasBackup, ready, resumes, generation, config.nativeId, release]);
 
-  useEffect(
-    () => () => {
-      adRef.current?.destroy();
-      adRef.current = null;
-    },
-    [],
-  );
+  useEffect(() => release, [release]);
 
-  const loadNext = useMemo(
-    () => () => {
-      adRef.current?.destroy();
-      adRef.current = null;
-      setNativeAd(null);
-      setGeneration(g => g + 1);
-    },
-    [],
-  );
+  const loadNext = useCallback(() => {
+    release();
+    setNativeAd(null);
+    setBackup(false);
+    setGeneration(g => g + 1);
+  }, [release]);
 
-  return { nativeAd, failed: failed || !enabled, loadNext };
+  return {
+    nativeAd,
+    enabled,
+    failed: failed || !enabled,
+    backup: backup && hasBackup,
+    loadNext,
+  };
 }

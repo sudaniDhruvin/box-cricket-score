@@ -5,7 +5,7 @@ import type {
   TeamInnings,
   WicketDismissal,
 } from '../types/match';
-import { countsAsLegalBall, tallyDeliveryRuns } from './deliveryScoring';
+import { countsAsLegalBall, isWicket, tallyDeliveryRuns } from './deliveryScoring';
 import { applyCrewAfterDelivery, crewReady, deliveryWithCrew } from './playerScoring';
 
 export type ApplyDeliveryResult =
@@ -107,7 +107,7 @@ function applyStats(inn: TeamInnings, d: Delivery): TeamInnings {
     case 'leg-bye':
       next.extras = {
         ...next.extras,
-        byes: (next.extras.byes ?? 0) + 1,
+        byes: (next.extras.byes ?? 0) + runs,
       };
       break;
     case 'four':
@@ -119,7 +119,7 @@ function applyStats(inn: TeamInnings, d: Delivery): TeamInnings {
       next.sixes += 1;
       break;
     case 'wicket':
-      next.wickets += 1;
+      if (isWicket(d)) next.wickets += 1;
       break;
     default:
       break;
@@ -157,7 +157,16 @@ export function wicketDelivery(
   if (roRuns > 0) {
     d.wicketRuns = roRuns;
   }
+  if (dismissal === 'retired-hurt') {
+    d.retired = true;
+  }
   return d;
+}
+
+/** Byes or leg byes for all the runs taken on the ball. */
+export function byeDelivery(type: 'bye' | 'leg-bye', runs: number): Delivery {
+  const code = type === 'bye' ? 'B' : 'Lb';
+  return { type, label: runs > 1 ? `${code}${runs}` : code, byeRuns: runs };
 }
 
 export function runsDelivery(runs: 0 | 1 | 2 | 3 | 4 | 5 | 6): Delivery {
@@ -262,7 +271,7 @@ export function isInningsComplete(
   oversPerSide: number,
   wicketsPerSide: number = DEFAULT_WICKETS_PER_SIDE,
 ): boolean {
-  if (inn.wickets >= wicketsPerSide) {
+  if (inn.closed || inn.wickets >= wicketsPerSide) {
     return true;
   }
   if (oversPerSide > 0) {

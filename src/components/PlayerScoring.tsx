@@ -12,6 +12,7 @@ import {
   dismissalLabel,
   emptyCrew,
   fallOfWicketsFor,
+  onlyRetiredLeft,
   partnershipsFor,
   placeBatter,
   placeBowler,
@@ -45,12 +46,15 @@ export function CrewStrip({
   inningsIndex,
   onCrew,
   onEndMatch,
+  onCloseInnings,
   decided = false,
 }: {
   match: MatchSummary;
   inningsIndex: 0 | 1;
   onCrew: (crew: InningsCrew) => void;
   onEndMatch: () => void;
+  /** Nobody left can bat, so the innings ends before all wickets are down. */
+  onCloseInnings: () => void;
   decided?: boolean;
 }) {
   const crew = match.crews?.[inningsIndex];
@@ -61,13 +65,18 @@ export function CrewStrip({
 
   const ready = crewReady(crew, batting.players.length);
   const end: 'striker' | 'nonStriker' = crew.strikerId == null ? 'striker' : 'nonStriker';
-  const waitingBatters = crew.yetToBat
+  const retiredIds = crew.retiredIds ?? [];
+  const waitingBatters = [...crew.yetToBat, ...retiredIds]
     .map(id => batting.players.find(player => player.userId === id))
     .filter((player): player is NonNullable<typeof player> => player != null);
+  const bringIn = (userId: number) => {
+    const next = placeBatter(crew, userId, end);
+    if (next) onCrew(next);
+  };
   const needBatter = (crew.strikerId == null || crew.nonStrikerId == null) && waitingBatters.length > 0;
   const needBowler = !needBatter && crew.bowlerId == null;
   const legalBalls = innings.overs.fullOvers * 6 + innings.overs.balls;
-  const canReset = legalBalls === 0 && innings.wickets === 0 && (crew.strikerId != null || crew.bowlerId != null);
+  const canReset = legalBalls === 0 && innings.wickets === 0 && retiredIds.length === 0 && (crew.strikerId != null || crew.bowlerId != null);
   const partnershipRows = partnershipsFor(innings);
   const partnership = partnershipRows.filter(row => row.unbroken).pop() ?? partnershipRows[partnershipRows.length - 1];
   const fall = fallOfWicketsFor(innings);
@@ -88,6 +97,13 @@ export function CrewStrip({
               </Pressable>
             )}
           </View>
+          {!decided && crew.nonStrikerId == null
+            ? waitingBatters.map(player => (
+                <Pressable key={player.userId} onPress={() => bringIn(player.userId)} accessibilityRole="button">
+                  <Text style={styles.link}>{player.name} can bat again</Text>
+                </Pressable>
+              ))
+            : null}
           <Text style={styles.meta}>
             Extras {extras} · Wd {innings.extras.wides} · Nb {innings.extras.noBalls} · B {innings.extras.byes ?? 0}
           </Text>
@@ -121,14 +137,16 @@ export function CrewStrip({
               {waitingBatters.map(player => (
                 <Chip
                   key={player.userId}
-                  label={player.name}
-                  onPress={() => {
-                    const next = placeBatter(crew, player.userId, end);
-                    if (next) onCrew(next);
-                  }}
+                  label={retiredIds.includes(player.userId) ? `${player.name} (retired hurt)` : player.name}
+                  onPress={() => bringIn(player.userId)}
                 />
               ))}
             </View>
+          ) : null}
+          {onlyRetiredLeft(crew) ? (
+            <Pressable onPress={onCloseInnings} accessibilityRole="button">
+              <Text style={styles.link}>Nobody can bat: end the innings</Text>
+            </Pressable>
           ) : null}
           {needBowler ? (
             <View style={styles.chips}>
@@ -204,16 +222,18 @@ export function PlayerWicketSheet({
   };
 
   const needsFielder = dismissal === 'caught' || dismissal === 'stumped' || dismissal === 'run-out';
+  const retiring = dismissal === 'retired-hurt';
   const fielderLimit = dismissal === 'run-out' ? 2 : 1;
   const batterChoices = [crew?.strikerId, crew?.nonStrikerId].filter((id): id is number => id != null);
   const ready = dismissal != null
     && (!needsFielder || fielders.length > 0)
-    && (dismissal !== 'run-out' || (who != null && runs != null));
+    && (dismissal !== 'run-out' || (who != null && runs != null))
+    && (!retiring || who != null);
 
   const confirm = () => {
     if (dismissal == null || crew?.strikerId == null) return;
     const delivery = wicketDelivery(dismissal, dismissal === 'run-out' && runs != null ? { runOutRuns: runs } : undefined);
-    const dismissedId = dismissal === 'run-out' ? who ?? undefined : crew.strikerId;
+    const dismissedId = dismissal === 'run-out' || retiring ? who ?? undefined : crew.strikerId;
     onConfirm({
       ...delivery,
       players: {
@@ -240,12 +260,23 @@ export function PlayerWicketSheet({
               onPress={() => {
                 setDismissal(option.id);
                 setFielders([]);
-                setWho(option.id === 'run-out' ? crew?.strikerId ?? null : null);
+                setWho(option.id === 'run-out' || option.id === 'retired-hurt' ? crew?.strikerId ?? null : null);
                 setRuns(option.id === 'run-out' ? 0 : null);
               }}
             />
           ))}
         </View>
+        {retiring ? (
+          <>
+            <Text style={styles.prompt}>Who is going off?</Text>
+            <View style={styles.chips}>
+              {batterChoices.map(id => (
+                <Chip key={id} label={playerName(match.squads, id)} selected={who === id} onPress={() => setWho(id)} />
+              ))}
+            </View>
+            <Text style={styles.meta}>Not a wicket and not a ball. They can bat again later.</Text>
+          </>
+        ) : null}
         {dismissal === 'run-out' ? (
           <>
             <Text style={styles.prompt}>Who is out?</Text>
@@ -290,7 +321,7 @@ export function PlayerWicketSheet({
           <Text style={styles.meta}>Bowler {playerName(match.squads, crew?.bowlerId)}</Text>
         ) : null}
       </ScrollView>
-      <PrimaryButton label="Confirm wicket" onPress={confirm} disabled={!ready} />
+      <PrimaryButton label={retiring ? 'Confirm retired hurt' : 'Confirm wicket'} onPress={confirm} disabled={!ready} />
     </AppSheet>
   );
 }

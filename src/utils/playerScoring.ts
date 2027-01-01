@@ -6,7 +6,7 @@ import type {
   TeamInnings,
   WicketDismissal,
 } from '../types/match';
-import { countsAsLegalBall, tallyDeliveryRuns } from './deliveryScoring';
+import { countsAsLegalBall, isRetirement, isWicket, tallyDeliveryRuns } from './deliveryScoring';
 
 export interface Partnership {
   batterIds: number[];
@@ -59,19 +59,28 @@ export function playerName(squads: MatchSquad[] | undefined, userId: number | nu
   return 'Player';
 }
 
-/** Two batters are required until only one player in the side is left. */
+/** Two batters are required until only one player who can bat is left. */
 export function crewReady(crew: InningsCrew, squadSize: number): boolean {
   if (crew.bowlerId == null || crew.strikerId == null) return false;
-  const notOut = squadSize - crew.dismissedIds.length;
-  return notOut < 2 || crew.nonStrikerId != null;
+  const canBat = squadSize - crew.dismissedIds.length - (crew.retiredIds?.length ?? 0);
+  return canBat < 2 || crew.nonStrikerId != null;
 }
 
+/** Nobody at the crease and nobody new to come in: only batters who retired hurt are left. */
+export function onlyRetiredLeft(crew: InningsCrew): boolean {
+  return crew.strikerId == null
+    && crew.nonStrikerId == null
+    && crew.yetToBat.length === 0
+    && (crew.retiredIds?.length ?? 0) > 0;
+}
+
+/** Brings in a new batter, or one who retired hurt earlier. */
 export function placeBatter(
   crew: InningsCrew,
   userId: number,
   end: 'striker' | 'nonStriker',
 ): InningsCrew | null {
-  if (!crew.yetToBat.includes(userId)) return null;
+  if (!crew.yetToBat.includes(userId) && !crew.retiredIds?.includes(userId)) return null;
   if (end === 'striker' && crew.strikerId != null) return null;
   if (end === 'nonStriker' && crew.nonStrikerId != null) return null;
   return {
@@ -79,6 +88,7 @@ export function placeBatter(
     strikerId: end === 'striker' ? userId : crew.strikerId,
     nonStrikerId: end === 'nonStriker' ? userId : crew.nonStrikerId,
     yetToBat: crew.yetToBat.filter(id => id !== userId),
+    ...(crew.retiredIds ? { retiredIds: crew.retiredIds.filter(id => id !== userId) } : {}),
   };
 }
 
@@ -92,9 +102,10 @@ export function strikeSwapsForDelivery(delivery: Delivery): boolean {
     case 'single':
     case 'three':
     case 'five':
+      return true;
     case 'bye':
     case 'leg-bye':
-      return true;
+      return (delivery.byeRuns ?? 1) % 2 === 1;
     case 'wide':
       return (delivery.wideRuns ?? 0) % 2 === 1;
     case 'no-ball':
@@ -153,10 +164,13 @@ export function applyCrewAfterDelivery(
   let next = strikeSwapsForDelivery(delivery) ? swapEnds(crew) : crew;
   if (overCompleted) next = swapEnds(next);
   const dismissedId = delivery.type === 'wicket' ? delivery.players?.dismissedId : undefined;
+  const retired = isRetirement(delivery);
   if (dismissedId != null && !next.dismissedIds.includes(dismissedId)) {
     next = {
       ...next,
-      dismissedIds: [...next.dismissedIds, dismissedId],
+      ...(retired
+        ? { retiredIds: [...(next.retiredIds ?? []), dismissedId] }
+        : { dismissedIds: [...next.dismissedIds, dismissedId] }),
       strikerId: next.strikerId === dismissedId ? null : next.strikerId,
       nonStrikerId: next.nonStrikerId === dismissedId ? null : next.nonStrikerId,
     };
@@ -169,7 +183,7 @@ export function partnershipsFor(innings: TeamInnings): Partnership[] {
   for (const over of innings.overReplay ?? []) {
     for (const delivery of over.deliveries) {
       const players = delivery.players;
-      if (players?.strikerId == null) continue;
+      if (players?.strikerId == null || isRetirement(delivery)) continue;
       const ids = [players.strikerId, players.nonStrikerId]
         .filter((id): id is number => id != null)
         .sort((a, b) => a - b);
@@ -197,7 +211,7 @@ export function fallOfWicketsFor(innings: TeamInnings): FallOfWicket[] {
     for (const delivery of over.deliveries) {
       runs += tallyDeliveryRuns(delivery);
       if (countsAsLegalBall(delivery)) legal += 1;
-      if (delivery.type !== 'wicket' || delivery.wicketDismissal == null) continue;
+      if (!isWicket(delivery) || delivery.wicketDismissal == null) continue;
       const dismissedId = delivery.players?.dismissedId;
       if (dismissedId == null) continue;
       wicket += 1;
@@ -242,7 +256,7 @@ function legalBalls(innings: TeamInnings): number {
 }
 
 function inningsFinished(innings: TeamInnings, overs: number, wickets: number): boolean {
-  if (innings.wickets >= wickets) return true;
+  if (innings.closed || innings.wickets >= wickets) return true;
   return overs > 0 && legalBalls(innings) >= overs * 6;
 }
 

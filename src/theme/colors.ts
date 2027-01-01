@@ -20,4 +20,5 @@ export const colors = {
   canvas: '#F0F2F5',
   chip: '#E4E6EB',
   inkSecondary: '#65676B',
+  danger: '#C62828',
 } as const;

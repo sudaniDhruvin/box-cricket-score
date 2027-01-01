@@ -10,7 +10,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { HomeListNativeAd } from '../components/HomeListNativeAd';
 import { InningsBallByBall } from '../components/InningsBallByBall';
 import { StickyBottomBannerAd } from '../components/StickyBottomBannerAd';
 import { ScreenHeader } from '../components/ui';
@@ -265,11 +264,6 @@ export function LiveSpectatorScreen() {
             </View>
           </View>
 
-          {/* Spectators watch a whole match: one native card under the score. */}
-          <View style={styles.adSlot}>
-            <HomeListNativeAd placement="spectator" />
-          </View>
-
           <View style={styles.tabRow}>
             <Pressable
               onPress={() => setActiveTab(0)}
@@ -311,9 +305,6 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.background,
-  },
-  adSlot: {
-    marginTop: hp(1.5),
   },
   livePill: {
     backgroundColor: colors.primarySoft,

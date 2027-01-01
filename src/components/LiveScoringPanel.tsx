@@ -27,6 +27,7 @@ import {
   subscribeHostShare,
 } from '../liveShare';
 import { useMatchStore } from '../store/useMatchStore';
+import { canUndoBall, forgetBalls, rememberBall, undoBall } from '../store/undoHistory';
 import { colors } from '../theme/colors';
 import { GOLDEN_SPACING } from '../theme/golden';
 import { PELLET_COLORS, RUN_BUBBLE_COLORS } from '../theme/pelletColors';
@@ -54,7 +55,8 @@ import {
   runRateFromLegalBalls,
 } from '../utils/cricketFormat';
 import { createRepeatMatch } from '../utils/createLiveMatch';
-import { countsAsLegalBall, tallyDeliveryRuns } from '../utils/deliveryScoring';
+import { countsAsLegalBall, isWicket, tallyDeliveryRuns } from '../utils/deliveryScoring';
+import { inningsEndNear } from '../utils/inningsEndNear';
 import {
   battingSquad,
   crewReady,
@@ -68,6 +70,7 @@ import {
   OverCompleteNativeAd,
   usePreloadedNativeAd,
 } from './OverCompleteNativeAd';
+import { ExtrasSheet } from './ExtrasSheet';
 import { StickyBottomBannerAd } from './StickyBottomBannerAd';
 import { ShareLiveScoreModal } from './ShareLiveScoreModal';
 import { LiveShareNoticeModal } from './LiveShareNoticeModal';
@@ -82,10 +85,6 @@ import {
   UndoIcon,
 } from './ui';
 import { Pellet } from './Pellet';
-
-function cloneMatch(m: MatchSummary): MatchSummary {
-  return JSON.parse(JSON.stringify(m)) as MatchSummary;
-}
 
 const EDIT_OVERS_MIN = 1;
 const EDIT_OVERS_MAX = 50;
@@ -241,7 +240,7 @@ function EditStepperRow({
 
 function overReplayOverview(over: OverReplay) {
   const runs = over.deliveries.reduce((s, d) => s + tallyDeliveryRuns(d), 0);
-  const wkts = over.deliveries.filter(d => d.type === 'wicket').length;
+  const wkts = over.deliveries.filter(isWicket).length;
   const legal = legalCountInOver(over.deliveries);
   const fours = over.deliveries.filter(d => d.type === 'four').length;
   const sixes = over.deliveries.filter(d => d.type === 'six').length;
@@ -312,7 +311,6 @@ function WicketTypeTile({
   );
 }
 
-const UNDO_MAX = 40;
 const RUNS_ROW: (0 | 1 | 2 | 3 | 4 | 5 | 6)[] = [0, 1, 2, 3, 4, 5, 6];
 const QUICK_EXTRAS: {
   code: string;
@@ -345,7 +343,6 @@ const QUICK_EXTRAS: {
     delivery: { type: 'leg-bye', label: 'Lb' },
   },
 ];
-const EXTRA_RUNS = [1, 2, 3, 4, 5, 6] as const;
 
 function ScoringPad({
   apply,
@@ -418,7 +415,7 @@ function ScoringPad({
             pressed && styles.backPressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel="Add bat runs to a wide or no-ball">
+          accessibilityLabel="Add runs to a wide, no-ball, bye or leg bye">
           <Text style={styles.moreExtrasToggleText}>Add extra runs</Text>
           <View style={styles.moreExtrasChevron}>
             <ChevronRightIcon size={wp(3.5)} color={colors.primary} />
@@ -445,96 +442,6 @@ function ScoringPad({
   );
 }
 
-function ExtrasSheet({
-  onClose,
-  onSelect,
-}: {
-  onClose: () => void;
-  onSelect: (delivery: Delivery) => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const selectWide = (runs: number) => {
-    onSelect({
-      type: 'wide',
-      label: runs === 0 ? 'Wd' : `Wd+${runs}`,
-      wideRuns: runs,
-    });
-    onClose();
-  };
-  const selectNoBall = (runs: number) => {
-    onSelect({
-      type: 'no-ball',
-      label: runs === 0 ? 'Nb' : `Nb+${runs}`,
-      noBallRuns: runs,
-    });
-    onClose();
-  };
-
-  return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.bottomSheetBackdrop} onPress={onClose}>
-        <Pressable
-          style={[
-            styles.extrasBottomSheet,
-            { paddingBottom: Math.max(insets.bottom, hp(2)) },
-          ]}
-          onPress={event => event.stopPropagation()}>
-          <View style={styles.sheetHandle} />
-          <Text style={styles.wicketSheetTitle}>More extras</Text>
-          <Text style={styles.wicketSheetSub}>
-            Add completed runs to the one-run penalty.
-          </Text>
-          <Text style={styles.extraSheetSectionTitle}>Wide + completed runs</Text>
-          <View style={styles.extraSheetRunRow}>
-            {EXTRA_RUNS.map(runs => (
-              <Pressable
-                key={`wide-${runs}`}
-                onPress={() => selectWide(runs)}
-                style={({ pressed }) => [
-                  styles.extraSheetRunButton,
-                  pressed && styles.runCellPressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`Wide plus ${runs} completed ${runs === 1 ? 'run' : 'runs'}`}>
-                <Text style={styles.extraSheetRunValue}>{runs}</Text>
-                <Text style={styles.extraSheetRunCaption}>
-                  {runs === 1 ? 'run' : 'runs'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.extraSheetSectionTitle}>No-ball + bat runs</Text>
-          <View style={styles.extraSheetRunRow}>
-            {EXTRA_RUNS.map(runs => (
-              <Pressable
-                key={`no-ball-${runs}`}
-                onPress={() => selectNoBall(runs)}
-                style={({ pressed }) => [
-                  styles.extraSheetRunButton,
-                  pressed && styles.runCellPressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`No-ball plus ${runs} ${runs === 1 ? 'run' : 'runs'} off the bat`}>
-                <Text style={styles.extraSheetRunValue}>{runs}</Text>
-                <Text style={styles.extraSheetRunCaption}>
-                  {runs === 1 ? 'run' : 'runs'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <Pressable
-            onPress={onClose}
-            style={styles.extraSheetCancel}
-            accessibilityRole="button"
-            accessibilityLabel="Close more extras">
-            <Text style={styles.extraSheetCancelText}>Cancel</Text>
-          </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 const THIS_OVER_BALL = wp(8.5);
 
 function ThisOverRow({
@@ -549,7 +456,7 @@ function ThisOverRow({
     <View style={styles.thisOverRow}>
       {deliveries.map((d, i) => (
         <View key={`cb-${i}`} style={styles.thisOverSlot}>
-          <Pellet ball={d} size={THIS_OVER_BALL} />
+          <Pellet ball={d} size={THIS_OVER_BALL} onDark />
         </View>
       ))}
       {Array.from({ length: emptySlots }).map((_, i) => (
@@ -586,7 +493,8 @@ export function LiveScoringPanel({
   const updateMatch = useMatchStore(s => s.updateMatch);
   const match = useMatchStore(s => s.matches.find(m => m.id === matchId));
 
-  const undoRef = useRef<MatchSummary[]>([]);
+  // Read from storage only when the match changes: every ball and undo changes it.
+  const canUndo = useMemo(() => match != null && canUndoBall(match), [match]);
   /** The last ball finished the match on its own (target reached / all out / overs done): it can still be undone. */
   const [autoFinished, setAutoFinished] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
@@ -731,6 +639,9 @@ export function LiveScoringPanel({
     }
     const inn = match.innings[0];
     const capW = wicketsCapForMatch(match);
+    if (inn.closed) {
+      return 'Nobody was left who could bat.';
+    }
     if (inn.wickets >= capW) {
       return 'All wickets are down for this innings.';
     }
@@ -851,14 +762,8 @@ export function LiveScoringPanel({
       if (!cur) {
         return;
       }
-      const stack = undoRef.current;
-      stack.push(cloneMatch(cur));
-      if (stack.length > UNDO_MAX) {
-        stack.shift();
-      }
       const result = applyDeliveryToMatch(cur, d);
       if (!result.ok) {
-        stack.pop();
         if (
           result.reason === 'match_complete' ||
           result.reason === 'crew_not_ready' ||
@@ -880,6 +785,7 @@ export function LiveScoringPanel({
         return;
       }
       const finalized = finalizeLiveMatchIfNeeded(result.match);
+      rememberBall(cur);
       updateMatch(matchId, () => finalized);
       if (finalized.status === 'completed') {
         setOverCompleteModal(null);
@@ -950,8 +856,9 @@ export function LiveScoringPanel({
   ]);
 
   const undo = useCallback(() => {
-    const prev = undoRef.current.pop();
     setUndoOpen(false);
+    const cur = useMatchStore.getState().matches.find(m => m.id === matchId);
+    const prev = cur && undoBall(cur);
     if (!prev) {
       return;
     }
@@ -970,7 +877,7 @@ export function LiveScoringPanel({
     updateMatch(matchId, () => declared);
     setEndOpen(false);
     setOverCompleteModal(null);
-    undoRef.current = [];
+    forgetBalls(matchId);
     setAutoFinished(false);
     setMatchOverModal(declared);
     recordCompletedMatchForReview();
@@ -995,7 +902,7 @@ export function LiveScoringPanel({
     const newMatch = createRepeatMatch(completed);
     addMatch(newMatch);
     setMatchOverModal(null);
-    undoRef.current = [];
+    forgetBalls(completed.id);
     onRepeatMatch?.(newMatch.id);
   }, [matchOverModal, addMatch, onRepeatMatch]);
 
@@ -1020,25 +927,29 @@ export function LiveScoringPanel({
     overModalWasOpenRef.current = open;
   }, [overCompleteModal, loadNextOverNativeAd]);
 
-  // Get the shared interstitial ready for the innings break, then for the
-  // match end once the result is in.
+  // Get the shared interstitial ready when the innings break or the match end
+  // is near, not at the start of the innings: it would wait there for most of
+  // the match, and often go unused.
   const matchOverOpen = matchOverModal != null;
+  const breakNear =
+    matchOverOpen || endOpen || (match != null && inningsEndNear(match));
   useEffect(() => {
-    if (isInter && isAds && adsReady) {
+    if (isInter && isAds && adsReady && breakNear) {
       Ads.prepareInterstitial(matchOverOpen ? 'match_end' : 'innings_break');
     }
-  }, [isInter, isAds, adsReady, matchOverOpen]);
+  }, [isInter, isAds, adsReady, breakNear, matchOverOpen]);
 
   const closeAfterMatch = useCallback(
     (adShown: boolean) => {
       setMatchOverModal(null);
+      forgetBalls(matchId);
       handleClose();
       // Not a review prompt right after an ad.
       if (!adShown) {
         maybeRequestInAppReview();
       }
     },
-    [handleClose],
+    [handleClose, matchId],
   );
 
   const runAfterInterstitial = useCallback(
@@ -1175,7 +1086,7 @@ export function LiveScoringPanel({
           </Pressable>
           <Pressable
             onPress={() => {
-              if (match.locked || (match.status === 'completed' && !autoFinished) || undoRef.current.length === 0) return;
+              if (match.locked || (match.status === 'completed' && !autoFinished) || !canUndo) return;
               setUndoOpen(true);
             }}
             style={({ pressed }) => [
@@ -1184,8 +1095,9 @@ export function LiveScoringPanel({
             ]}
             accessibilityRole="button"
             accessibilityLabel="Undo last ball"
+            accessibilityState={{ disabled: !canUndo }}
           >
-            <UndoIcon />
+            <UndoIcon color={canUndo ? colors.primary : colors.textSecondary} />
           </Pressable>
           <Pressable
             onPress={openEdit}
@@ -1425,6 +1337,14 @@ export function LiveScoringPanel({
                     });
                   }}
                   onEndMatch={() => setEndOpen(true)}
+                  onCloseInnings={() =>
+                    updateMatch(match.id, current => ({
+                      ...current,
+                      innings: activeIdx === 0
+                        ? [{ ...current.innings[0], closed: true }, current.innings[1]]
+                        : [current.innings[0], { ...current.innings[1], closed: true }],
+                    }))
+                  }
                   decided={suggestion != null}
                 />
               ) : null}
@@ -1909,7 +1829,7 @@ export function LiveScoringPanel({
               >
                 <Text style={styles.matchOverCtaSecondaryText}>Done</Text>
               </Pressable>
-              {autoFinished && undoRef.current.length > 0 ? (
+              {autoFinished && canUndo ? (
                 <Pressable
                   onPress={undo}
                   hitSlop={8}
@@ -2634,55 +2554,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: wp(5),
     paddingTop: hp(1),
     maxHeight: '88%',
-  },
-  extrasBottomSheet: {
-    backgroundColor: colors.background,
-    borderTopLeftRadius: wp(5),
-    borderTopRightRadius: wp(5),
-    paddingHorizontal: wp(5),
-    paddingTop: hp(1.2),
-    maxHeight: '88%',
-  },
-  extraSheetSectionTitle: {
-    fontSize: fontSize(13),
-    fontWeight: '800',
-    color: colors.text,
-    marginTop: hp(0.4),
-    marginBottom: hp(0.8),
-  },
-  extraSheetRunRow: {
-    flexDirection: 'row',
-    gap: wp(1.5),
-    marginBottom: hp(1.2),
-  },
-  extraSheetRunButton: {
-    flex: 1,
-    minHeight: hp(6.5),
-    borderRadius: wp(2.5),
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  extraSheetRunValue: {
-    fontSize: fontSize(18),
-    fontWeight: '900',
-    color: colors.text,
-  },
-  extraSheetRunCaption: {
-    fontSize: fontSize(10),
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  extraSheetCancel: {
-    alignItems: 'center',
-    paddingVertical: hp(1),
-  },
-  extraSheetCancelText: {
-    fontSize: fontSize(14),
-    fontWeight: '800',
-    color: colors.primary,
   },
   sheetHandle: {
     width: wp(12),

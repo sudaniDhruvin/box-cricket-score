@@ -1,0 +1,13 @@
+<en-US>
+What's new in 2.2.0
+
+• Byes and leg byes: add 1 to 4 runs in one tap
+• New extras sheet: wide, no-ball, bye and leg bye all in one place
+• Undo now works even after you close the app
+• No-balls and byes are easier to see in "This over"
+• Cleaner menu, with Share app
+• Smaller download
+• Bug fixes and improvements
+
+Stats Mode is marked "Coming soon" while we finish it. Matches saved on your phone stay safe.
+</en-US>

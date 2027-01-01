@@ -13,7 +13,7 @@ import { Pellet } from './Pellet';
 import type { Delivery, TeamInnings } from '../types/match';
 import { getPelletStyle } from '../theme/pelletColors';
 import { getInningsReplay } from '../utils/buildInningsReplay';
-import { countsAsLegalBall, tallyDeliveryRuns } from '../utils/deliveryScoring';
+import { countsAsLegalBall, isWicket, tallyDeliveryRuns } from '../utils/deliveryScoring';
 import { fontSize, hp, wp } from '../utils';
 import { ChevronRightIcon } from './ui';
 
@@ -78,7 +78,7 @@ export function InningsBallByBall({
       </View>
       {orderedReplay.map(over => {
         const runs = over.deliveries.reduce((s, d) => s + tallyDeliveryRuns(d), 0);
-        const wkts = over.deliveries.filter(d => d.type === 'wicket').length;
+        const wkts = over.deliveries.filter(isWicket).length;
         const isCollapsed = collapsed[over.overNumber];
         const legal = over.deliveries.filter(countsAsLegalBall).length;
 

@@ -13,7 +13,7 @@ export type AdsState = {
   /** That ad-free time is an "ad-free match": it ends when the match does (or at adFreeUntil, a cap). */
   adFreeMatch: boolean;
   /**
-   * No splash is over the app: the launch interstitial is decided (shown,
+   * No splash is over the app: the launch ad is decided (shown,
    * missed, or not possible), and no return splash is up. Banners and native
    * ads wait for it: nothing is requested while hidden behind the splash,
    * and the splash's ad gets the connection to itself.

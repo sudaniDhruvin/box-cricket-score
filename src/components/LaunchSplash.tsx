@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
  * The native splash's artwork, drawn by the app, with a count from 1 to
- * 100% under it while the launch interstitial loads. Same image as
+ * 100% under it while the App Open ad loads. Same image as
  * `splash_fullscreen_bg` (Android stretches it to fill the window, so does
  * this), so the moment the native splash hands over is invisible.
  */

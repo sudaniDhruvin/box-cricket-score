@@ -5,14 +5,14 @@ const MobileAds = () => ({
 });
 
 /** Full-screen ad stub: never loads, so nothing is ever shown in tests. */
-const fullScreen = {
+const fullScreen = () => ({
   createForAdRequest: () => ({
     load: () => {},
     show: () => Promise.resolve(),
     addAdEventListener: () => () => {},
     removeAllListeners: () => {},
   }),
-};
+});
 
 module.exports = {
   __esModule: true,
@@ -26,11 +26,11 @@ module.exports = {
     showPrivacyOptionsForm: () => Promise.resolve({}),
   },
   AdsConsentPrivacyOptionsRequirementStatus: { REQUIRED: 'REQUIRED', NOT_REQUIRED: 'NOT_REQUIRED', UNKNOWN: 'UNKNOWN' },
-  AppOpenAd: fullScreen,
-  InterstitialAd: fullScreen,
-  RewardedAd: fullScreen,
+  AppOpenAd: fullScreen(),
+  InterstitialAd: fullScreen(),
+  RewardedAd: fullScreen(),
   BannerAd: NativeComponent,
-  BannerAdSize: { BANNER: 'BANNER', LARGE_BANNER: 'LARGE_BANNER', ANCHORED_ADAPTIVE_BANNER: 'ANCHORED_ADAPTIVE_BANNER' },
+  BannerAdSize: { BANNER: 'BANNER', LARGE_BANNER: 'LARGE_BANNER', ANCHORED_ADAPTIVE_BANNER: 'ANCHORED_ADAPTIVE_BANNER', INLINE_ADAPTIVE_BANNER: 'INLINE_ADAPTIVE_BANNER' },
   NativeAd: { createForAdRequest: () => Promise.reject(new Error('Ads disabled in Jest')) },
   NativeAdView: NativeComponent,
   NativeAsset: NativeComponent,

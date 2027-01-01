@@ -14,13 +14,28 @@ type StickyBottomBannerAdProps = {
 };
 
 /**
+ * Bottom insets from this height (dp) up are Android's 2 or 3 button bar
+ * (48); the gesture pill (about 24) and the iPhone home indicator (34) are
+ * shorter.
+ */
+const BUTTON_BAR_MIN_INSET = 40;
+
+/**
+ * Space to keep under the banner. With a gesture pill there is none: the ad
+ * goes to the very bottom of the screen and the pill is drawn over its edge.
+ * System buttons would cover the ad and take its taps, so it stays above them.
+ */
+export function bannerBottomPadding(bottomInset: number): number {
+  return bottomInset >= BUTTON_BAR_MIN_INSET ? bottomInset : 0;
+}
+
+/**
  * The adaptive banner anchored to the bottom of a screen (paced, tiered).
  *
- * The app draws edge to edge, so the screen runs under the system navigation
- * bar (gesture pill or 3 buttons). The strip takes that inset itself: the ad
- * sits just above the bar, never under it, and the strip's background fills
- * the area behind the bar. On a tab screen the tab bar does that instead. Nothing is drawn until an ad is in, so a screen
- * without one keeps its own bottom padding (see `onVisibilityChange`).
+ * The app draws edge to edge, so the banner sits at the very bottom, inside
+ * the gesture area (see `bannerBottomPadding`). On a tab screen it sits on the
+ * tab bar instead. Nothing is drawn until an ad is in, so a screen without one
+ * keeps its own bottom padding (see `onVisibilityChange`).
  */
 export function StickyBottomBannerAd({
   onVisibilityChange,
@@ -42,7 +57,7 @@ export function StickyBottomBannerAd({
     <View
       style={
         visible
-          ? [styles.strip, { paddingBottom: aboveTabBar ? 0 : insets.bottom }]
+          ? [styles.strip, { paddingBottom: aboveTabBar ? 0 : bannerBottomPadding(insets.bottom) }]
           : undefined
       }
     >

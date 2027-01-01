@@ -4,6 +4,7 @@ import mobileAds, {
   AdEventType,
   AdsConsent,
   AdsConsentPrivacyOptionsRequirementStatus,
+  AppOpenAd,
   InterstitialAd,
   RewardedAd,
   RewardedAdEventType,
@@ -18,15 +19,17 @@ import {
   type AdConfig,
   type InterstitialPlacement,
   type NativePlacement,
+  nativeBackupUnit,
   nativeOn,
 } from './adConfig';
 import { AdPacing, classifyAdError, type AdFormat } from './adPacing';
+import { AdSlot } from './adSlot';
 import { isAdFree, useAdsStore } from './adsStore';
 
 /**
  * AdMob for the whole app, in one place: Remote Config, consent (UMP),
- * pacing, one shared interstitial (also shown behind the splash when the
- * app opens, see {@link Ads.showLaunchInterstitial}), and the rewarded
+ * pacing, the App Open ad behind the splash (see {@link Ads.showLaunchAd}),
+ * one shared interstitial for the breaks in a match, and the rewarded
  * "Remove ads for a while". Banners and native ads are components that ask
  * {@link Ads.mayRequest} first and report every outcome to {@link Ads.report}.
  *
@@ -37,8 +40,9 @@ import { isAdFree, useAdsStore } from './adsStore';
  * - no request while the app is in the background;
  * - one interstitial for the whole app (not one per screen), requested only
  *   when it could be shown within today's limit;
- * - no full-screen ad back to back (fullScreenGapSec), except the launch
- *   interstitial, which may show on every fresh start (the return one waits);
+ * - no full-screen ad back to back (fullScreenGapSec), the App Open ad included;
+ * - no interstitial when the app opens or is returned to: AdMob does not allow
+ *   it there. That spot is for the App Open format only;
  * - banners and native ads wait until the splash is gone (launchSettled);
  * - debug builds always use Google's test units.
  */
@@ -59,6 +63,8 @@ const FIRST_CONFIG_WAIT_MS = 3000;
 const SDK_START_WAIT_MS = 4000;
 /** A loaded interstitial is only servable for a while. */
 const INTERSTITIAL_TTL_MS = 55 * 60_000;
+/** An App Open ad is servable for four hours. */
+const APP_OPEN_TTL_MS = 235 * 60_000;
 /** The splash's own step before the launch ad (its count to 100%) gets no longer than this. */
 const BEFORE_SHOW_WAIT_MS = 1000;
 /** How long the rewarded ad may take to load before giving up. */
@@ -80,7 +86,7 @@ const DEVELOPER_TEST_DEVICES = [
   'E91BBA34CE46B59BC645539D7D89D82A', // release build
 ];
 
-/** Screens where coming back to the app never gets the return interstitial. */
+/** Screens where coming back to the app never gets an App Open ad. */
 const NO_RETURN_AD_ROUTES = new Set([
   'NewMatch', // live scoring
   'LiveSpectator',
@@ -136,10 +142,10 @@ class AdsController {
   private route = '';
   /** Until then, leaving the app is the app's own doing (picker, permission, an ad…). */
   private ownLeaveUntil = 0;
-  /** The launch or return interstitial is being fetched or shown. */
+  /** The launch or return ad is being fetched or shown. */
   private launchRunning = false;
   /**
-   * The launch interstitial has had its turn in this run. Android can recreate
+   * The launch ad has had its turn in this run. Android can recreate
    * the activity mid-session (navigation mode, display or font size), which
    * mounts the app again: that is not a fresh launch, so no second launch ad.
    */
@@ -335,7 +341,11 @@ class AdsController {
   /** Whether a request for `format` may go out now. Every request asks here first. */
   mayRequest(format: AdFormat): boolean {
     // Banners and native ads are not asked for behind the splash.
-    if (format !== 'interstitial' && !this.state.launchSettled) {
+    if (
+      format !== 'interstitial' &&
+      format !== 'app_open' &&
+      !this.state.launchSettled
+    ) {
       return false;
     }
     return (
@@ -366,6 +376,10 @@ class AdsController {
     return home ? this.config.homeBannerIds : this.config.bannerIds;
   }
 
+  nativeBackupUnits(): string[] {
+    return [__DEV__ ? TestIds.ADAPTIVE_BANNER : nativeBackupUnit(this.config)];
+  }
+
   nativeUnit(): string {
     return __DEV__ ? TestIds.NATIVE : this.config.nativeId;
   }
@@ -377,6 +391,10 @@ class AdsController {
 
   private get interstitialUnit() {
     return __DEV__ ? TestIds.INTERSTITIAL : this.config.interstitialId;
+  }
+
+  private get appOpenUnit() {
+    return __DEV__ ? TestIds.APP_OPEN : this.config.appOpenId;
   }
 
   private get rewardedUnit() {
@@ -396,7 +414,7 @@ class AdsController {
 
   /** Shows a loaded full-screen ad; resolves true once it closed, false if it never opened. */
   private presentFullScreen(
-    anyAd: InterstitialAd | RewardedAd,
+    anyAd: InterstitialAd | AppOpenAd | RewardedAd,
     onShown: () => void,
   ): Promise<boolean> {
     const ad = anyAd as unknown as FullScreenAd;
@@ -434,11 +452,12 @@ class AdsController {
 
   // ------------------------------------------------------- interstitial
 
-  private inter: InterstitialAd | null = null;
-  private interUnitInUse = '';
-  private interLoading: Promise<boolean> | null = null;
-  private interWaiters: Array<(loaded: boolean) => void> = [];
-  private interLoadedAt = 0;
+  private readonly inter = new AdSlot<InterstitialAd>({
+    create: unit => InterstitialAd.createForAdRequest(unit),
+    ttlMs: INTERSTITIAL_TTL_MS,
+    mayRequest: () => this.mayRequest('interstitial'),
+    report: error => this.report('interstitial', error),
+  });
 
   private interstitialAllowed(placement: InterstitialPlacement): boolean {
     return (
@@ -447,82 +466,24 @@ class AdsController {
     );
   }
 
-  private get interReady() {
-    return (
-      this.inter != null &&
-      this.interLoadedAt > 0 &&
-      Date.now() - this.interLoadedAt < INTERSTITIAL_TTL_MS
-    );
-  }
-
   /**
-   * Loads the shared interstitial, once: resolves true when one is in hand.
-   * A call while a load is on its way joins it. Nothing is requested while
-   * the format waits after a no-fill.
-   */
-  private loadInterstitial(): Promise<boolean> {
-    if (this.interReady) {
-      return Promise.resolve(true);
-    }
-    if (this.interLoading) {
-      return this.interLoading;
-    }
-    if (!this.mayRequest('interstitial')) {
-      return Promise.resolve(false);
-    }
-    const unit = this.interstitialUnit;
-    if (!this.inter || this.interUnitInUse !== unit) {
-      this.inter?.removeAllListeners();
-      const ad = InterstitialAd.createForAdRequest(unit);
-      this.inter = ad;
-      this.interUnitInUse = unit;
-      ad.addAdEventListener(AdEventType.LOADED, () => {
-        this.interLoadedAt = Date.now();
-        this.report('interstitial');
-        this.endInterstitialLoad(true);
-      });
-      ad.addAdEventListener(AdEventType.ERROR, error => {
-        // An error while showing is presentFullScreen's business.
-        if (this.interLoading) {
-          this.report('interstitial', error);
-          this.endInterstitialLoad(false);
-        }
-      });
-    }
-    this.interLoadedAt = 0;
-    this.interLoading = new Promise<boolean>(resolve => {
-      this.interWaiters.push(resolve);
-    });
-    const loading = this.interLoading;
-    this.inter.load();
-    return loading;
-  }
-
-  private endInterstitialLoad(loaded: boolean) {
-    const waiters = this.interWaiters;
-    this.interWaiters = [];
-    this.interLoading = null;
-    waiters.forEach(resolve => resolve(loaded));
-  }
-
-  /**
-   * Gets the shared interstitial ready for `placement`. Nothing is requested
-   * when today's limit is used up, one is already loaded or on its way, or
-   * the format is waiting after a no-fill.
+   * Gets the shared interstitial ready for `placement`. Call it when that
+   * moment is near: one loaded long before may never be shown, or be too old
+   * by then. Nothing is requested when today's limit is used up, one is
+   * already loaded or on its way, or the format is waiting after a no-fill.
    */
   prepareInterstitial(placement: InterstitialPlacement) {
-    if (!this.interstitialAllowed(placement) || this.interReady || this.interLoading) {
+    if (!this.interstitialAllowed(placement) || this.inter.ready || this.inter.loading) {
       return;
     }
     log('interstitial requested for', placement);
-    this.loadInterstitial();
+    this.inter.load(this.interstitialUnit);
   }
 
   /** Whether {@link showInterstitial} would show an ad right now (lets a screen hold its UI only then). */
   canShowInterstitial(placement: InterstitialPlacement): boolean {
     return (
-      this.inter != null &&
-      this.interReady &&
+      this.inter.ready &&
       this.interstitialAllowed(placement) &&
       this.fullScreenMayShow()
     );
@@ -531,47 +492,56 @@ class AdsController {
   /**
    * The person reached `placement`. Shows the interstitial if one is in
    * hand and every rule allows it, then resolves (true if one was shown).
-   * Never waits for a load: the action goes on at once without an ad.
+   * Never waits for a load: the action goes on at once without an ad. The
+   * next one is not fetched here: its own moment does that.
    */
   async showInterstitial(placement: InterstitialPlacement): Promise<boolean> {
-    const ad = this.inter;
-    if (!ad || !this.canShowInterstitial(placement)) {
-      this.prepareInterstitial(placement);
+    const ad = this.canShowInterstitial(placement) ? this.inter.take() : null;
+    if (!ad) {
+      // New Match has no moment before it that could ask, so ask for the next tap.
+      if (placement === 'new_match') {
+        this.prepareInterstitial(placement);
+      }
       return false;
     }
-    this.interLoadedAt = 0;
-    const shown = await this.presentFullScreen(ad, () =>
-      this.pacing.interstitialShown(),
-    );
-    // Fetch the next one a little later, so the next moment has one in hand.
-    setTimeout(() => this.prepareInterstitial(placement), 3000);
-    return shown;
+    return this.presentFullScreen(ad, () => this.pacing.interstitialShown());
   }
 
-  // ------------------------------------------------ launch interstitial
+  // ------------------------------------------------ App Open: launch, return
+
+  private readonly appOpen = new AdSlot<AppOpenAd>({
+    create: unit => AppOpenAd.createForAdRequest(unit),
+    ttlMs: APP_OPEN_TTL_MS,
+    mayRequest: () => this.mayRequest('app_open'),
+    report: error => this.report('app_open', error),
+  });
 
   /**
-   * Whether this start could end in the launch interstitial. Known at once,
+   * Whether this start or return could end in an App Open ad. Known at once,
    * from the kept (or built-in) settings, before the SDK has started: the
    * splash shows its progress bar only when an ad may really follow, and
-   * not while ads are off, removed for a while, or waiting after AdMob had
-   * none last time.
+   * not while ads are off, removed for a while, too soon after the last
+   * full-screen ad, or waiting after AdMob had none last time.
+   *
+   * `leaving`: asked as the person leaves, about a return at an unknown time.
+   * The waits may be over by then, so {@link returnAdDue} checks them.
    */
-  private launchAdAllowed(inForeground = true): boolean {
+  private launchAdAllowed(leaving = false): boolean {
     const s = this.state;
     const c = s.config;
     return (
       c.isAds &&
-      c.isInter &&
-      c.isOpenApp &&
-      c.interstitialId !== '' &&
+      c.isAppOpen &&
+      c.appOpenId !== '' &&
       !s.off &&
       !isAdFree(s) &&
-      (!inForeground || this.appState === 'active') &&
       Date.now() > this.fullScreenUntil &&
-      (this.interReady ||
-        this.interLoading != null ||
-        this.pacing.mayRequest('interstitial'))
+      (leaving ||
+        (this.appState === 'active' &&
+          this.pacing.fullScreenGapOver(c.fullScreenGapSec * 1000) &&
+          (this.appOpen.ready ||
+            this.appOpen.loading ||
+            this.pacing.mayRequest('app_open'))))
     );
   }
 
@@ -584,54 +554,42 @@ class AdsController {
 
   /**
    * The person is leaving the app now: should the splash go over it, so the
-   * return opens on it with the interstitial? Not when the app sent them
+   * return opens on it with the App Open ad? Not when the app sent them
    * (picker, permission, sign-in, an ad), on screens where an ad would
    * interrupt, or when a full-screen ad is what covers the app.
    */
   returnAdPossible(): boolean {
-    const c = this.config;
     return (
-      c.launchInterOnReturn &&
+      this.config.launchInterOnReturn &&
       !this.launchRunning &&
       this.state.ready &&
       Date.now() >= this.ownLeaveUntil &&
-      this.returnGapOver() &&
       !NO_RETURN_AD_ROUTES.has(this.route) &&
-      this.launchAdAllowed(false)
+      this.launchAdAllowed(true)
     );
   }
 
-  /**
-   * A return is not a fresh launch: like any other interstitial it waits
-   * fullScreenGapSec after the last full-screen ad (a match-end ad, then 30 s
-   * away, must not open on a second one).
-   */
-  private returnGapOver(): boolean {
-    return this.pacing.fullScreenGapOver(this.config.fullScreenGapSec * 1000);
-  }
-
-  /** Back after `awayMs` with the splash up: is the return interstitial still on? */
+  /** Back after `awayMs` with the splash up: is the return ad still on? */
   returnAdDue(awayMs: number): boolean {
     return (
       awayMs >= this.config.launchInterMinAwaySec * 1000 &&
       !this.launchRunning &&
-      this.returnGapOver() &&
       this.state.ready &&
       this.launchAdAllowed()
     );
   }
 
-  /** The longest the splash waits for the launch interstitial (its count runs over this). */
+  /** The longest the splash waits for the App Open ad (its count runs over this). */
   get launchWaitMs(): number {
     return this.config.launchInterWaitMs;
   }
 
   /**
-   * The interstitial when the app opens, behind the splash. Loads it, shows
+   * The App Open ad when the app opens, behind the splash. Loads it, shows
    * it, and resolves once it has closed (true), or as soon as it is clear
    * that none will be shown (false): at the latest after launchInterWaitMs.
    * One that arrives after that is not shown late; it is kept for the next
-   * interstitial placement.
+   * return or start in this run.
    *
    * `beforeShow` runs when the ad is in, just before it goes on screen: the
    * splash finishes its count to 100% there.
@@ -640,7 +598,7 @@ class AdsController {
    * checked {@link returnAdDue}). The caller takes the splash down with
    * {@link setSplashUp}, which lets banners and native ads load.
    */
-  async showLaunchInterstitial(
+  async showLaunchAd(
     beforeShow?: () => Promise<void>,
     kind: 'launch' | 'return' = 'launch',
   ): Promise<boolean> {
@@ -666,28 +624,29 @@ class AdsController {
       }
       // Remote Config may have arrived meanwhile and said no.
       if (!this.state.ready || !this.launchAdAllowed()) {
-        log(`${kind}: no interstitial (ads not started, or off)`);
+        log(`${kind}: no App Open ad (ads not started, or off)`);
         return false;
       }
 
-      const loaded = await withTimeout(this.loadInterstitial(), left());
-      if (!loaded || !this.interReady) {
-        log(`${kind}: no interstitial after ${Date.now() - waited} ms`);
+      const loaded = await withTimeout(this.appOpen.load(this.appOpenUnit), left());
+      if (!loaded || !this.appOpen.ready) {
+        log(`${kind}: no App Open ad after ${Date.now() - waited} ms`);
         return false;
       }
-      log(`${kind}: interstitial ready after ${Date.now() - waited} ms`);
+      log(`${kind}: App Open ad ready after ${Date.now() - waited} ms`);
       if (beforeShow) {
         await withTimeout(beforeShow().catch(() => undefined), BEFORE_SHOW_WAIT_MS);
       }
-      const ad = this.inter;
       // The person left while the splash was up: never over another app.
-      if (!ad || !this.interReady || this.appState !== 'active' ||
-          Date.now() <= this.fullScreenUntil) {
+      if (this.appState !== 'active' || Date.now() <= this.fullScreenUntil) {
         return false;
       }
-      this.interLoadedAt = 0;
-      // Counts for the gap (no placement interstitial right after it), not
-      // for the daily limit of placement interstitials.
+      const ad = this.appOpen.take();
+      if (!ad) {
+        return false;
+      }
+      // Counts for the gap (no interstitial right after it), not for the
+      // daily limit of interstitials.
       return await this.presentFullScreen(ad, () => this.pacing.fullScreenShown());
     } catch (e) {
       log(`${kind} failed`, e);

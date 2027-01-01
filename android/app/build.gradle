@@ -86,8 +86,8 @@ android {
         applicationId "com.zestarc.boxcricketscore"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 8
-        versionName "2.1.0"
+        versionCode 9
+        versionName "2.2.0"
     }
     signingConfigs {
         release {
@@ -112,7 +112,16 @@ android {
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            // React Native writes a keep list for the images used from JS (raw/keep.xml).
+            shrinkResources enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+    packaging {
+        resources {
+            // 1.2 MB of tables for a signature scheme nothing here uses. They come
+            // with BouncyCastle, which react-native-tcp-socket only needs to read PEM files.
+            excludes += "org/bouncycastle/pqc/crypto/picnic/**"
         }
     }
 }

@@ -36,18 +36,24 @@ export function ModeSelectionScreen({ onSelect }: Props) {
           </View>
         </Pressable>
 
+        {/* Stats Mode is not ready yet, so its card is shown but cannot be opened. */}
         <Pressable
-          style={({ pressed }) => [styles.card, styles.statsCard, pressed && styles.pressed]}
-          onPress={() => onSelect('stats')}
+          style={[styles.card, styles.statsCard]}
+          disabled
           accessibilityRole="button"
-          accessibilityLabel="Open Stats Mode with Google sign-in, profile, statistics, and groups."
+          accessibilityState={{ disabled: true }}
+          accessibilityLabel="Stats Mode, coming soon. Profile, score history, statistics, and groups are not available yet."
         >
-          <Text style={[styles.cardKicker, styles.statsKicker]}>GOOGLE ACCOUNT</Text>
-          <Text style={[styles.cardTitle, styles.statsTitle]}>Stats Mode</Text>
-          <Text style={[styles.cardBody, styles.statsBody]}>Sign in with Google to open your profile, score history, statistics, and groups.</Text>
+          <View style={styles.statsHeader}>
+            <Text style={[styles.cardKicker, styles.statsText]}>GOOGLE ACCOUNT</Text>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>COMING SOON</Text>
+            </View>
+          </View>
+          <Text style={[styles.cardTitle, styles.statsText]}>Stats Mode</Text>
+          <Text style={styles.cardBody}>Your profile, score history, statistics, and groups.</Text>
           <View style={styles.cardFooter}>
-            <Text style={[styles.cardAction, styles.statsAction]}>Continue with Google</Text>
-            <Text style={[styles.arrow, styles.statsAction]}>›</Text>
+            <Text style={[styles.cardAction, styles.statsText]}>We're still working on this. Not available yet.</Text>
           </View>
         </Pressable>
       </View>
@@ -66,16 +72,16 @@ const styles = StyleSheet.create({
   options: { gap: hp(1.8), marginVertical: hp(3) },
   card: { minHeight: hp(23), padding: wp(5), borderRadius: wp(4), borderWidth: 1, justifyContent: 'space-between' },
   quickCard: { backgroundColor: colors.surfaceMuted, borderColor: colors.primarySoft },
-  statsCard: { backgroundColor: colors.primary, borderColor: colors.primary },
+  statsCard: { backgroundColor: colors.surfaceMuted, borderColor: colors.border, borderStyle: 'dashed' },
+  statsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statsText: { color: colors.textMuted },
+  badge: { paddingHorizontal: wp(2.5), paddingVertical: hp(0.5), borderRadius: wp(4), backgroundColor: colors.primary },
+  badgeText: { color: colors.background, fontSize: fontSize(10), fontWeight: '900', letterSpacing: 0.8 },
   cardKicker: { color: colors.primary, fontSize: fontSize(10), fontWeight: '900', letterSpacing: 1.1 },
-  statsKicker: { color: 'rgba(255,255,255,0.68)' },
   cardTitle: { marginTop: hp(0.7), color: colors.text, fontSize: fontSize(23), fontWeight: '900' },
-  statsTitle: { color: colors.background },
   cardBody: { marginTop: hp(0.6), color: colors.textMuted, fontSize: fontSize(14), lineHeight: fontSize(20) },
-  statsBody: { color: 'rgba(255,255,255,0.78)' },
   cardFooter: { marginTop: hp(1.5), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cardAction: { color: colors.primary, fontSize: fontSize(14), fontWeight: '800' },
-  statsAction: { color: colors.background },
   arrow: { color: colors.primary, fontSize: fontSize(27), lineHeight: fontSize(28), fontWeight: '700' },
   footer: { paddingHorizontal: wp(2), color: colors.textMuted, fontSize: fontSize(12), lineHeight: fontSize(18), textAlign: 'center' },
   pressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },

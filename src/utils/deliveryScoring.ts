@@ -1,8 +1,17 @@
 import type { Delivery } from '../types/match';
 
-/** Wide and no-ball do not consume a legal ball; all other types do (including bye). */
+/** A batter going off retired hurt: recorded among the balls, but not a ball or a wicket. */
+export function isRetirement(d: Delivery): boolean {
+  return d.type === 'wicket' && d.retired === true;
+}
+
+export function isWicket(d: Delivery): boolean {
+  return d.type === 'wicket' && !isRetirement(d);
+}
+
+/** Wides, no-balls and retirements do not consume a legal ball; all other types do (including bye). */
 export function countsAsLegalBall(d: Delivery): boolean {
-  return d.type !== 'wide' && d.type !== 'no-ball';
+  return !isRetirement(d) && d.type !== 'wide' && d.type !== 'no-ball';
 }
 
 /** Total runs credited to the team from this delivery (approximation for extras). */
@@ -30,7 +39,7 @@ export function tallyDeliveryRuns(d: Delivery): number {
       return 1 + (d.noBallRuns ?? 0);
     case 'bye':
     case 'leg-bye':
-      return 1;
+      return d.byeRuns ?? 1;
     case 'penalty': {
       const match = /^p\+(\d+)$/i.exec(d.label);
       return match ? Number(match[1]) : 0;

@@ -14,11 +14,20 @@ import {
   NativeMediaView,
 } from 'react-native-google-mobile-ads';
 import { useNativeAd } from '../ads';
+import { NativeBackupBanner } from './NativeBackupBanner';
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
 
+/** Room for the native card; the backup banner is shorter. */
+const CARD_HEIGHT = hp(27);
+
+/**
+ * The ad under "Get started". Its space is kept from the start, so the button
+ * does not move when the ad comes in: otherwise the ad would land right where
+ * the person is about to tap.
+ */
 export function OnboardingNativeAd() {
-  const { nativeAd, failed } = useNativeAd('onboarding');
+  const { nativeAd, enabled, failed, backup } = useNativeAd('onboarding');
   const cardFade = useRef(new Animated.Value(0)).current;
   const cardLift = useRef(new Animated.Value(6)).current;
 
@@ -44,14 +53,23 @@ export function OnboardingNativeAd() {
     ]).start();
   }, [nativeAd, cardFade, cardLift]);
 
+  if (backup) {
+    return (
+      <View style={styles.reserved}>
+        <NativeBackupBanner style={styles.root} />
+      </View>
+    );
+  }
+
   if (failed || !nativeAd) {
-    return null;
+    return enabled ? <View style={styles.reserved} /> : null;
   }
 
   return (
     <Animated.View
       style={[
         styles.root,
+        styles.card,
         {
           opacity: cardFade,
           transform: [{ translateY: cardLift }],
@@ -122,6 +140,14 @@ const styles = StyleSheet.create({
   root: {
     width: '100%',
     marginTop: hp(2.5),
+  },
+  /** The native card's height and the margin above it. */
+  reserved: {
+    width: '100%',
+    height: CARD_HEIGHT + hp(2.5),
+  },
+  card: {
+    height: CARD_HEIGHT,
   },
   adsTag: {
     position: 'absolute',

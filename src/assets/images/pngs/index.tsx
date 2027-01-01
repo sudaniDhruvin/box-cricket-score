@@ -1,6 +1,6 @@
 export const PNGs = {
   /** 480 px: shown at most ~100 dp. The 1254 px source stays in /assets for icon work. */
-  LOGO: require('./app-logo.png'),
+  LOGO: require('./app-logo.jpg'),
   LEFT_ARROW: require('./leftArrow.png'),
   PLAY_ICON: require('./play-button.png'),
   BatBallIcon: require('./batBallIcon.png'),

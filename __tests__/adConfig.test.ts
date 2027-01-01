@@ -12,7 +12,9 @@ describe('ad config', () => {
       JSON.stringify({ isAds: true, isHomeBanner: false, isBanner: true, isOpenApp: false, isInter: true, isNative: true }),
     )!;
     expect(c.isHomeBanner).toBe(false);
-    expect(c.isOpenApp).toBe(false);
+    // The old key is for 2.1.0's interstitial; it does not turn the App Open ad off.
+    expect(c.isAppOpen).toBe(true);
+    expect(c.appOpenId).toBe(AD_CONFIG_FALLBACK.appOpenId);
     expect(c.interstitialPerDay).toBe(AD_CONFIG_FALLBACK.interstitialPerDay);
     expect(c.bannerIds).toEqual(AD_CONFIG_FALLBACK.bannerIds);
   });
@@ -57,7 +59,7 @@ describe('ad config', () => {
     expect(interstitialOn(c, 'innings_break')).toBe(true);
     expect(interstitialOn(c, 'match_end')).toBe(true);
     expect(interstitialOn(c, 'repeat_match')).toBe(true);
-    for (const spot of ['match_over', 'spectator', 'stats', 'feed'] as const) {
+    for (const spot of ['match_over', 'stats', 'feed'] as const) {
       expect(nativeOn(c, spot)).toBe(true);
     }
     expect(c.launchInterMinAwaySec).toBe(30);

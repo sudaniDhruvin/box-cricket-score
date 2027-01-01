@@ -6,6 +6,9 @@ buildscript {
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.1.20"
+        // react-native-video: group clips are plain MP4, MOV or WebM files, not these streams.
+        useExoplayerDash = false
+        useExoplayerSmoothStreaming = false
     }
     repositories {
         google()

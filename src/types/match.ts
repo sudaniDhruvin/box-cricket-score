@@ -54,9 +54,16 @@ export interface Delivery {
   wideRuns?: number;
   /** Runs scored off the no-ball in addition to the 1 penalty (0 = none). */
   noBallRuns?: number;
+  /** All runs taken as byes or leg byes. Absent in older saves, where it was always 1. */
+  byeRuns?: number;
   wicketDismissal?: WicketDismissal;
   /** Team runs completed on this ball before the wicket (e.g. run-out after one run). */
   wicketRuns?: number;
+  /**
+   * A batter left the field retired hurt: no wicket and no ball bowled.
+   * Older saves have `retired-hurt` without this; there it was counted as both.
+   */
+  retired?: true;
   players?: DeliveryPlayers;
 }
 
@@ -79,6 +86,8 @@ export interface InningsCrew {
   bowlerId: number | null;
   /** Batting side still to come in. */
   yetToBat: number[];
+  /** Retired hurt: not out, and may come back in. */
+  retiredIds?: number[];
   dismissedIds: number[];
 }
 
@@ -104,6 +113,8 @@ export interface TeamInnings {
   fours: number;
   sixes: number;
   extras: InningsExtras;
+  /** Ended early because nobody was left who could bat. */
+  closed?: boolean;
   /** Optional explicit ball-by-ball; otherwise derived in the UI layer. */
   overReplay?: OverReplay[];
 }

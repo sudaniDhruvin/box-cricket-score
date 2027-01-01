@@ -4,7 +4,7 @@ import type {
   OverReplay,
   WicketDismissal,
 } from '../types/match';
-import { countsAsLegalBall, tallyDeliveryRuns } from './deliveryScoring';
+import { countsAsLegalBall, isRetirement, tallyDeliveryRuns } from './deliveryScoring';
 import { dismissalLabel, playerName } from './playerScoring';
 
 const BOWLER_WICKETS: ReadonlySet<WicketDismissal> = new Set([
@@ -510,10 +510,16 @@ function applyDelivery(
   if (!playersOnBall) return;
   const nameOf = (userId: number) => names.get(userId) ?? playerName(match.squads, userId);
 
+  // A batter who retired hurt and is in again has come back.
+  for (const id of [playersOnBall.strikerId, playersOnBall.nonStrikerId]) {
+    const bat = id != null ? inningsBatting.get(id) : undefined;
+    if (bat?.howOut.kind === 'retired-hurt') bat.howOut = { kind: 'not-out' };
+  }
+
   if (playersOnBall.strikerId > 0) {
     const striker = inningsBatting.get(playersOnBall.strikerId) ?? createBat(inningsBatting, playersOnBall.strikerId);
     striker.runs += batterRuns(delivery);
-    if (delivery.type !== 'wide') striker.balls += 1;
+    if (delivery.type !== 'wide' && !isRetirement(delivery)) striker.balls += 1;
     const boundary = boundaryCount(delivery);
     striker.fours += boundary.fours;
     striker.sixes += boundary.sixes;

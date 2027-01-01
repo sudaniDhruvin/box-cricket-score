@@ -1,7 +1,7 @@
 import React from 'react';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
-type FeatherName = 'home' | 'bar-chart-2' | 'users' | 'user' | 'thumbs-up';
+type FeatherName = 'home' | 'bar-chart-2' | 'users' | 'user' | 'thumbs-up' | 'star' | 'play-circle';
 
 type FeatherIconProps = {
   name: FeatherName;
@@ -52,10 +52,22 @@ export function FeatherIcon({ name, size = 24, color = '#000000', filled = false
           {...stroke}
         />
       ) : null}
+      {name === 'star' ? (
+        <Path
+          d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
+          {...stroke}
+        />
+      ) : null}
+      {name === 'play-circle' ? (
+        <>
+          <Circle cx="12" cy="12" r="10" {...stroke} />
+          <Path d="M10 8l6 4-6 4V8z" {...stroke} />
+        </>
+      ) : null}
     </Svg>
   );
 }
 
-export function FeatherTabIcon({ name, color }: { name: Exclude<FeatherName, 'thumbs-up'>; color: string }) {
+export function FeatherTabIcon({ name, color }: { name: Exclude<FeatherName, 'thumbs-up' | 'star' | 'play-circle'>; color: string }) {
   return <FeatherIcon name={name} color={color} size={22} />;
 }

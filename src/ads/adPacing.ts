@@ -16,7 +16,10 @@
 export type AdFormat =
   | 'banner'
   | 'native'
+  /** The banner in place of a missing native ad: paced apart from the sticky one. */
+  | 'native_backup'
   | 'interstitial'
+  | 'app_open'
   | 'rewarded';
 
 export type AdMiss = 'no_fill' | 'network';

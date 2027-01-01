@@ -4,8 +4,9 @@
  * field: a console value that is missing or of the wrong type only resets
  * that one setting, never the whole config.
  *
- * The six original flags (isAds, isHomeBanner, isBanner, isOpenApp, isInter,
- * isNative) keep their names, so the JSON already in the console still works.
+ * The original flags (isAds, isHomeBanner, isBanner, isInter, isNative) keep
+ * their names, so the JSON already in the console still works. Keep the sixth,
+ * isOpenApp, in that JSON too: older versions of the app need all six.
  * Every other field is optional.
  *
  * The values last received are kept on the phone (see ads.ts), so the next
@@ -26,8 +27,6 @@ export type NativePlacement =
   | 'onboarding'
   /** The match-over sheet (result). */
   | 'match_over'
-  /** Live spectator screen, under the scorecard. */
-  | 'spectator'
   /** Stats mode dashboard. */
   | 'stats'
   /** Group feed, between posts (see feedNativeEvery). */
@@ -51,11 +50,12 @@ export type AdConfig = {
   isHomeBanner: boolean;
   isBanner: boolean;
   /**
-   * The ad when the app opens. Since 2026-12 it is an interstitial behind the
-   * splash (with a progress bar), no longer an App Open ad; the key keeps its
-   * old name so the console JSON still works. Also needs isInter.
+   * The App Open ad when the app opens or is returned to. A new key: the old
+   * `isOpenApp` is no longer read, so it can stay off in the console for
+   * version 2.1.0, which showed an interstitial there (AdMob does not allow
+   * that), without turning this off.
    */
-  isOpenApp: boolean;
+  isAppOpen: boolean;
   isInter: boolean;
   isNative: boolean;
 
@@ -71,8 +71,7 @@ export type AdConfig = {
   /** …up to this. */
   noFillWaitMaxSec: number;
   /**
-   * Shortest time between two full-screen ads (interstitial, rewarded). The
-   * launch interstitial ignores it (it shows on every start), but counts for it.
+   * Shortest time between two full-screen ads (App Open, interstitial, rewarded).
    */
   fullScreenGapSec: number;
 
@@ -87,6 +86,12 @@ export type AdConfig = {
   nativeId: string;
   /** Comma-separated {@link NativePlacement}s that show a native ad. */
   nativeScreens: string;
+  /** Comma-separated {@link NativePlacement}s that show a banner when no native ad came. Empty: none. */
+  nativeBackupScreens: string;
+  /** Banner unit for that backup. Empty: the last (lowest floor) of bannerIds. */
+  nativeBackupId: string;
+  /** How long those spots wait for the native ad before the banner takes its place. */
+  nativeWaitMs: number;
   /** Home list: one native ad after every N matches in a day. */
   homeNativeEvery: number;
   /** Group feed: one native ad after every N posts. */
@@ -99,15 +104,15 @@ export type AdConfig = {
   /** Most interstitials per day (the phone's own day). */
   interstitialPerDay: number;
 
-  // ---- Launch interstitial (switch: isOpenApp) ----
+  // ---- App Open ad at launch and return (switch: isAppOpen; the launchInter… keys keep their old names) ----
+  appOpenId: string;
   /**
-   * Longest the splash (and its progress bar) waits for the launch
-   * interstitial. One that arrives later is not shown late: it is kept for
-   * the next interstitial placement.
+   * Longest the splash (and its progress bar) waits for the App Open ad. One
+   * that arrives later is not shown late: it is kept for the next return.
    */
   launchInterWaitMs: number;
   /**
-   * The same splash and interstitial when the person comes back to the app
+   * The same splash and ad when the person comes back to the app
    * (Home, another app, screen off), not only when it starts. Never after a
    * screen the app opened itself (photo picker, permission, Google sign-in,
    * review, update, an ad), and never on scoring / spectating / scan /
@@ -136,7 +141,7 @@ export const AD_CONFIG_FALLBACK: AdConfig = {
   isAds: true,
   isHomeBanner: true,
   isBanner: true,
-  isOpenApp: true,
+  isAppOpen: true,
   isInter: true,
   isNative: true,
 
@@ -145,7 +150,7 @@ export const AD_CONFIG_FALLBACK: AdConfig = {
 
   noFillWaitSec: 600,
   noFillWaitMaxSec: 21600,
-  fullScreenGapSec: 180,
+  fullScreenGapSec: 60,
 
   bannerIds: [`${ID}/6252473767`, `${ID}/2313228757`, `${ID}/3570078520`],
   homeBannerIds: [`${ID}/2308829093`, `${ID}/8682665755`, `${ID}/3317668756`],
@@ -153,7 +158,10 @@ export const AD_CONFIG_FALLBACK: AdConfig = {
 
   nativeId: `${ID}/3733730051`,
   nativeScreens:
-    'home_list,match_detail,over_complete,onboarding,match_over,spectator,stats,feed',
+    'home_list,match_detail,over_complete,onboarding,match_over,stats,feed',
+  nativeBackupScreens: 'onboarding,match_detail',
+  nativeBackupId: '',
+  nativeWaitMs: 3000,
   homeNativeEvery: 4,
   feedNativeEvery: 5,
 
@@ -161,6 +169,7 @@ export const AD_CONFIG_FALLBACK: AdConfig = {
   interPlacements: 'innings_break,match_end,repeat_match',
   interstitialPerDay: 6,
 
+  appOpenId: `${ID}/9427768222`,
   launchInterWaitMs: 6000,
   launchInterOnReturn: true,
   launchInterMinAwaySec: 30,
@@ -237,7 +246,7 @@ export function readAdConfig(value: unknown): AdConfig {
     isAds: flag(raw, 'isAds'),
     isHomeBanner: flag(raw, 'isHomeBanner'),
     isBanner: flag(raw, 'isBanner'),
-    isOpenApp: flag(raw, 'isOpenApp'),
+    isAppOpen: flag(raw, 'isAppOpen'),
     isInter: flag(raw, 'isInter'),
     isNative: flag(raw, 'isNative'),
 
@@ -254,6 +263,9 @@ export function readAdConfig(value: unknown): AdConfig {
 
     nativeId: unit(raw, 'nativeId'),
     nativeScreens: text(raw, 'nativeScreens'),
+    nativeBackupScreens: text(raw, 'nativeBackupScreens'),
+    nativeBackupId: unit(raw, 'nativeBackupId'),
+    nativeWaitMs: count(raw, 'nativeWaitMs', 500, 15000),
     homeNativeEvery: count(raw, 'homeNativeEvery', 2, 50),
     feedNativeEvery: count(raw, 'feedNativeEvery', 2, 50),
 
@@ -261,6 +273,7 @@ export function readAdConfig(value: unknown): AdConfig {
     interPlacements: text(raw, 'interPlacements'),
     interstitialPerDay: count(raw, 'interstitialPerDay', 0, 30),
 
+    appOpenId: unit(raw, 'appOpenId'),
     launchInterWaitMs: count(raw, 'launchInterWaitMs', 1000, 12000),
     launchInterOnReturn: flag(raw, 'launchInterOnReturn'),
     launchInterMinAwaySec: count(raw, 'launchInterMinAwaySec', 0, 86400),
@@ -307,6 +320,23 @@ export function nativeOn(config: AdConfig, placement: NativePlacement): boolean 
     config.nativeId !== '' &&
     list(config.nativeScreens).includes(placement)
   );
+}
+
+/** Whether a banner may take the place of a missing native ad in `placement`. */
+export function nativeBackupOn(
+  config: AdConfig,
+  placement: NativePlacement,
+): boolean {
+  return (
+    nativeOn(config, placement) &&
+    config.isBanner &&
+    list(config.nativeBackupScreens).includes(placement)
+  );
+}
+
+/** The backup's banner unit: its own, or the lowest-floor sticky banner unit. */
+export function nativeBackupUnit(config: AdConfig): string {
+  return config.nativeBackupId || config.bannerIds[config.bannerIds.length - 1];
 }
 
 export function interstitialOn(

@@ -14,6 +14,7 @@ import {
   NativeMediaView,
 } from 'react-native-google-mobile-ads';
 import { useNativeAd, type NativePlacement } from '../ads';
+import { NativeBackupBanner } from './NativeBackupBanner';
 import { colors } from '../theme/colors';
 import { fontSize, hp, wp } from '../utils';
 
@@ -26,7 +27,11 @@ export function HomeListNativeAd({
 }: {
   placement?: NativePlacement;
 }) {
-  const { nativeAd, failed } = useNativeAd(placement);
+  const { nativeAd, failed, backup } = useNativeAd(placement);
+
+  if (backup) {
+    return <NativeBackupBanner style={styles.outer} />;
+  }
 
   if (failed) {
     return null;
